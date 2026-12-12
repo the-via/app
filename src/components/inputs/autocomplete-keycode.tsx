@@ -1,4 +1,5 @@
 import React from 'react';
+import {useTranslation} from 'react-i18next';
 import {getAutocompleteKeycodes} from '../../utils/autocomplete-keycodes';
 import styled from 'styled-components';
 const Keycode = styled.span`
@@ -34,7 +35,10 @@ export const AutocompleteItem: React.FC<any> = ({
   </Item>
 );
 
-export const AutocompleteLoading: React.FC<{}> = () => <div>Loading</div>;
+export const AutocompleteLoading: React.FC<{}> = () => {
+  const {t} = useTranslation();
+  return <div>{t('Loading...')}</div>;
+};
 export const findKeycodes = (token: string) => {
   const uToken = token.toUpperCase();
   return getAutocompleteKeycodes()

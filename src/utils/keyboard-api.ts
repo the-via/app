@@ -30,7 +30,6 @@ enum APICommand {
   CUSTOM_MENU_SAVE = 0x09,
 
   EEPROM_RESET = 0x0a,
-  BOOTLOADER_JUMP = 0x0b,
   DYNAMIC_KEYMAP_MACRO_GET_COUNT = 0x0c,
   DYNAMIC_KEYMAP_MACRO_GET_BUFFER_SIZE = 0x0d,
   DYNAMIC_KEYMAP_MACRO_GET_BUFFER = 0x0e,
@@ -183,7 +182,8 @@ type GetCustomMenuValueOptions = {
   reportErrors?: boolean;
 };
 type CommandQueueArgs =
-  [number, Array<number>, string | undefined, boolean] | (() => Promise<void>);
+  | [number, number[], string | undefined, boolean, (() => void)?]
+  | (() => Promise<void>);
 type CommandQueueEntry = {
   res: (val?: any) => void;
   rej: (error?: any) => void;
@@ -420,10 +420,19 @@ export class KeyboardAPI {
   }
 
   async setCustomMenuValue(...args: number[]): Promise<void> {
+    await this.sendCustomMenuValue(args);
+  }
+
+  async sendCustomMenuValue(
+    bytes: number[],
+    onSent?: () => void,
+  ): Promise<void> {
     await this.hidCommand(
       APICommand.CUSTOM_MENU_SET_VALUE,
-      args,
+      bytes,
       'CUSTOM_MENU_SET_VALUE',
+      true,
+      onSent,
     );
   }
 
@@ -548,10 +557,6 @@ export class KeyboardAPI {
 
   async resetEEPROM() {
     await this.hidCommand(APICommand.EEPROM_RESET);
-  }
-
-  async jumpToBootloader() {
-    await this.hidCommand(APICommand.BOOTLOADER_JUMP);
   }
 
   async setKey(layer: Layer, row: Row, column: Column, val: number) {
@@ -694,12 +699,13 @@ export class KeyboardAPI {
     bytes: Array<number> = [],
     commandName?: string,
     reportErrors = true,
+    onSent?: () => void,
   ): Promise<number[]> {
     return new Promise((res, rej) => {
       this.commandQueueWrapper.commandQueue.push({
         res,
         rej,
-        args: [command, bytes, commandName, reportErrors],
+        args: [command, bytes, commandName, reportErrors, onSent],
       });
       if (!this.commandQueueWrapper.isFlushing) {
         this.flushQueue();
@@ -762,6 +768,7 @@ export class KeyboardAPI {
     bytes: Array<number> = [],
     commandName?: string,
     reportErrors = true,
+    onSent?: () => void,
   ): Promise<any> {
     const commandBytes = [...[COMMAND_START, command], ...bytes];
     const paddedArray = new Array(33).fill(0);
@@ -770,6 +777,7 @@ export class KeyboardAPI {
     });
 
     await this.getHID().write(paddedArray);
+    onSent?.();
 
     const buffer = Array.from(await this.getByteBuffer());
     const bufferCommandBytes = buffer.slice(0, commandBytes.length - 1);

@@ -478,7 +478,7 @@ export const DesignTab: FC = () => {
             ))}
             {definitionWarnings.map((warning) => (
               <IndentedControlRow key={warning}>
-                <DesignWarningMessage>{warning}</DesignWarningMessage>
+                <DesignWarningMessage>{t(warning)}</DesignWarningMessage>
               </IndentedControlRow>
             ))}
             <ControlRow>

@@ -18,7 +18,11 @@ import {
   UISyncRequest,
   UISyncRequestType,
 } from 'src/utils/keyboard-api';
-import {isCustomMenuCommandContent} from 'src/utils/custom-menu';
+import {
+  getFlashModeSupport,
+  type FlashModeSupport,
+  isCustomMenuCommandContent,
+} from 'src/utils/custom-menu';
 import {
   collectRangeControls,
   decodeRangeValue,
@@ -29,9 +33,11 @@ import {
 import type {CommonMenusMap, ConnectedDevice} from '../types/types';
 import {getSelectedDefinition} from './definitionsSlice';
 import {
+  getIsSelectedDeviceReady,
   getSelectedConnectedDevice,
   getSelectedDevicePath,
   getSelectedKeyboardAPI,
+  selectDevice,
 } from './devicesSlice';
 import type {AppThunk, RootState} from './index';
 import {getSelectedFirmwareVersion} from './firmwareSlice';
@@ -85,6 +91,11 @@ const menusSlice = createSlice({
     updateCustomMenuData: (state, action: PayloadAction<CustomMenuDataMap>) => {
       state.customMenuDataMap = {...state.customMenuDataMap, ...action.payload};
     },
+  },
+  extraReducers: (builder) => {
+    builder.addCase(selectDevice, (state, {payload}) => {
+      if (payload) delete state.customMenuDataMap[payload.path];
+    });
   },
 });
 
@@ -351,6 +362,7 @@ export const updateV3MenuData =
   (connectedDevice: ConnectedDevice): AppThunk =>
   async (dispatch, getState) => {
     const state = getState();
+    if (connectedDevice.path !== getSelectedDevicePath(state)) return;
     const definition = getSelectedDefinition(state);
     const api = getSelectedKeyboardAPI(state) as KeyboardAPI;
 
@@ -364,51 +376,32 @@ export const updateV3MenuData =
     );
     const {protocol, path} = connectedDevice;
 
-    if (commands.length !== 0 && protocol >= 11) {
-      let props = {} as CustomMenuData;
-      const commandPromises = commands.map(([name, channelId, ...command]) => ({
-        command: name,
-        promise: api.getCustomMenuValue([channelId].concat(command)),
-      }));
-      const commandPromisesRes = await Promise.all(
-        commandPromises.map((c) => c.promise),
-      );
-      props = commandPromises.reduce(
-        ({res, ref}, n, idx) => ({
-          ref,
-          res: {...res, [n.command]: ref[idx].slice(1)},
+    if (protocol < 11) {
+      return;
+    }
+
+    const props: CustomMenuData = Object.fromEntries(
+      await Promise.all(
+        commands.map(async ([name, ...command]) => {
+          const value = await api.getCustomMenuValue(command);
+          return [name, value.slice(1)];
         }),
-        {res: props, ref: commandPromisesRes},
-      ).res;
+      ),
+    );
 
-      // Update to detect instance of color-palette control and an li on a key
-      const maxLedIndex = Math.max(
-        ...definition.layouts.keys.map((key) => key.li ?? -1),
-      );
-      console.debug(maxLedIndex, 'maxLedIndex');
-
-      if (maxLedIndex >= 0) {
-        // Ask for PerKeyRGBValues -- hardcoded to 62
-        const perKeyRGB = await api.getPerKeyRGBMatrix(
-          Array(maxLedIndex + 1)
-            .fill(0)
-            .map((_, i) => i),
-        );
-        props.__perKeyRGB = perKeyRGB;
-      }
-
-      dispatch(
-        updateSelectedCustomMenuData({
-          devicePath: path,
-          menuData: {
-            ...props,
-            ...(firmwareVersion !== undefined && {
-              id_firmware_version: [firmwareVersion],
-            }),
-          },
-        }),
+    const maxLedIndex = Math.max(
+      ...definition.layouts.keys.map((key) => key.li ?? -1),
+    );
+    if (commands.length > 0 && maxLedIndex >= 0) {
+      props.__perKeyRGB = await api.getPerKeyRGBMatrix(
+        Array.from({length: maxLedIndex + 1}, (_, i) => i),
       );
     }
+
+    if (firmwareVersion !== undefined) {
+      props.id_firmware_version = [firmwareVersion];
+    }
+    dispatch(updateSelectedCustomMenuData({devicePath: path, menuData: props}));
   };
 
 // Returns true if the showIf expression references only id_firmware_version
@@ -482,6 +475,23 @@ export const getV3Menus = createSelector(
         isVIAMenu(menu) ? compileMenu('custom_menu', 3, menu, idx) : menu,
       );
   },
+);
+
+export const getSelectedFlashModeSupport = createSelector(
+  getV3Menus,
+  getSelectedCustomMenuData,
+  getSelectedFirmwareVersion,
+  getIsSelectedDeviceReady,
+  (menus, menuData, version, ready): FlashModeSupport => {
+    if (!ready) return {kind: 'loading'};
+    const data = menuData && menuData.id_firmware_version?.[0] === version ? menuData : undefined;
+    return getFlashModeSupport(menus, data, version);
+  },
+);
+
+export const getSelectedFlashModeCommand = createSelector(
+  getSelectedFlashModeSupport,
+  support => support.kind === 'available' ? support.command : undefined,
 );
 
 export const getV3MenuComponents = createSelector(

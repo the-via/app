@@ -320,7 +320,7 @@ export const KeycodePane: FC = () => {
         onMouseOver={() => setMouseOverDesc(t('Enter any QMK Keycode'))}
         onMouseOut={() => setMouseOverDesc(null)}
       >
-        Any
+        {t('Any')}
       </CustomKeycode>
     );
   };
@@ -361,6 +361,7 @@ export const KeycodePane: FC = () => {
               return renderKeycode(
                 {
                   ...keycode,
+                  title: keycode.title && t(keycode.title),
                   code: `CUSTOM(${idx})`,
                 },
                 idx,

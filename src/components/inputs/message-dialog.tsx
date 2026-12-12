@@ -1,4 +1,4 @@
-import {PropsWithChildren, useCallback, useEffect, useRef} from 'react';
+import {PropsWithChildren, useLayoutEffect, useRef} from 'react';
 import styled from 'styled-components';
 import {AccentButton} from './accent-button';
 import {ModalContainer, PromptText} from './dialog-base';
@@ -9,6 +9,9 @@ const MessageDialogContainer = styled.dialog`
   border-width: 0;
 
   background: transparent;
+  & > div {
+    min-width: min(460px, calc(100vw - 40px));
+  }
   &::backdrop {
     background: rgba(0, 0, 0, 0.75);
   }
@@ -26,6 +29,11 @@ const Controls = styled.div`
   display: flex;
   justify-content: center;
   align-items: center;
+  gap: 12px;
+  & button:focus {
+    outline: 2px solid var(--color_accent);
+    outline-offset: 3px;
+  }
 `;
 export const MessageDialog: React.FC<
   PropsWithChildren<{
@@ -33,30 +41,24 @@ export const MessageDialog: React.FC<
     onConfirm?(): void;
     onCancel?(): void;
     confirmLabel?: string;
+    cancelLabel?: string;
+    label?: string;
   }>
 > = (props) => {
   const {t} = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
-  const closeModal = useCallback(() => {
-    if (ref.current) {
-      ref.current.close();
-    }
-  }, [ref.current]);
-  useEffect(() => {
-    if (ref.current) {
-      if (props.isOpen) {
-        ref.current.showModal();
-      } else {
-        ref.current.close();
-      }
-    }
-    return () => {
-      closeModal();
-    };
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (!dialog || !props.isOpen) return;
+    dialog.showModal();
+    cancelButton.current?.focus();
+    return () => dialog.close();
   }, [props.isOpen]);
   return (
     <MessageDialogContainer
       ref={ref}
+      aria-label={props.label}
       onCancel={(evt) => {
         evt.preventDefault();
         props.onCancel?.();
@@ -65,10 +67,15 @@ export const MessageDialog: React.FC<
       <ModalContainer>
         <PromptText>{props.children}</PromptText>
         <Controls>
+          {props.cancelLabel && (
+            <AccentButton ref={cancelButton} onClick={props.onCancel}>
+              {t(props.cancelLabel)}
+            </AccentButton>
+          )}
           <AccentButton
             onClick={() => {
+              ref.current?.close();
               props.onConfirm?.();
-              closeModal();
             }}
           >
             {t(props.confirmLabel || 'Confirm')}

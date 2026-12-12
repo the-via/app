@@ -1,6 +1,6 @@
 import {createSelector, createSlice, PayloadAction} from '@reduxjs/toolkit';
 import type {RootState, AppThunk} from './index';
-import {getSelectedDevicePath, getSelectedKeyboardAPI} from './devicesSlice';
+import {getSelectedDevicePath, selectDevice} from './devicesSlice';
 import {KeyboardAPI} from 'src/utils/keyboard-api';
 import {KeyboardValue} from 'src/utils/keyboard-values';
 import {
@@ -45,6 +45,11 @@ export const firmwareSlice = createSlice({
       const {devicePath, version} = action.payload;
       state.keycodesVersionMap[devicePath] = version;
     },
+  },
+  extraReducers: (builder) => {
+    builder.addCase(selectDevice, (state, {payload}) => {
+      if (payload) delete state.firmwareVersionMap[payload.path];
+    });
   },
 });
 
@@ -112,10 +117,9 @@ export const loadKeycodesVersion =
 // Thunk to load firmware version from device
 export const loadFirmwareVersion =
   (connectedDevice: ConnectedDevice): AppThunk =>
-  async (dispatch, getState) => {
-    const state = getState();
-    const api = getSelectedKeyboardAPI(state) as KeyboardAPI;
+  async (dispatch) => {
     const {path} = connectedDevice;
+    const api = new KeyboardAPI(path);
 
     try {
       const result = await api.getKeyboardValue(

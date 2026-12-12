@@ -20,6 +20,8 @@ i18n
   .use(resourcesToBackend((lng: string) => import(`./locales/${lng}.json`)))
   .init({
     fallbackLng: 'en',
+    keySeparator: false,
+    nsSeparator: false,
     debug: false,
     interpolation: {
       escapeValue: false,

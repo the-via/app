@@ -1,6 +1,9 @@
 import React from 'react';
 import {AccentButton} from './accent-button';
 type Props = {
+  id?: string;
+  accept?: string;
+  disabled?: boolean;
   onLoad: (files: File[]) => void;
   multiple?: boolean;
   inputRef?: React.MutableRefObject<HTMLInputElement | undefined>;
@@ -8,22 +11,34 @@ type Props = {
 };
 
 export function AccentUploadButton(props: Props) {
-  const input = props.inputRef || React.useRef<HTMLInputElement>();
-  function onChange(e: any) {
-    props.onLoad(e.target.files as File[]);
-    (input.current as any).value = null;
+  const localInput = React.useRef<HTMLInputElement>();
+  const input = props.inputRef ?? localInput;
+  function onChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.currentTarget.files ?? []);
+    e.currentTarget.value = '';
+    if (files.length) props.onLoad(files);
   }
   return (
-    <AccentButton onClick={() => input.current && input.current.click()}>
-      {props.children}
+    <>
+      <AccentButton
+        id={props.id}
+        type="button"
+        disabled={props.disabled}
+        onClick={() => input.current?.click()}
+      >
+        {props.children}
+      </AccentButton>
       <input
-        ref={input as any}
+        ref={(node) => {
+          input.current = node ?? undefined;
+        }}
         type="file"
         multiple={props.multiple}
-        accept="application/json"
-        style={{display: 'none'}}
+        disabled={props.disabled}
+        accept={props.accept ?? 'application/json'}
+        hidden
         onChange={onChange}
       />
-    </AccentButton>
+    </>
   );
 }

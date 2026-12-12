@@ -35,7 +35,7 @@ import {
 import {syncCustomMenuValuesFromRequest} from 'src/store/menusSlice';
 import {OVERRIDE_HID_CHECK} from 'src/utils/override';
 import {KeyboardValue} from 'src/utils/keyboard-api';
-import {useTranslation} from 'react-i18next';
+import {Trans, useTranslation} from 'react-i18next';
 import {MessageDialog} from './inputs/message-dialog';
 import {formatNumberAsHex} from 'src/utils/format';
 
@@ -93,6 +93,7 @@ const timeoutRepeater =
 interface HomeProps {
   children?: React.ReactNode;
   hasHIDSupport: boolean;
+  allowWithoutHID?: boolean;
 }
 
 export const Home: React.FC<HomeProps> = (props) => {
@@ -194,21 +195,23 @@ export const Home: React.FC<HomeProps> = (props) => {
     });
   }, [api]);
 
-  return !hasHIDSupport && !OVERRIDE_HID_CHECK ? (
+  return !hasHIDSupport && !props.allowWithoutHID && !OVERRIDE_HID_CHECK ? (
     <ErrorHome ref={homeElem} tabIndex={0}>
       <UsbError>
         <UsbErrorIcon>❌</UsbErrorIcon>
         <UsbErrorHeading>{t('USB Detection Error')}</UsbErrorHeading>
         <p>
-          Looks like there was a problem getting USB detection working. Right
-          now, we only support{' '}
-          <UsbErrorWebHIDLink
-            href="https://caniuse.com/?search=webhid"
-            target="_blank"
-          >
-            browsers that have WebHID enabled
-          </UsbErrorWebHIDLink>
-          , so make sure yours is compatible before trying again.
+          <Trans
+            i18nKey="USB detection failed. Check that your browser <docs>supports WebHID</docs> and try again."
+            components={{
+              docs: (
+                <UsbErrorWebHIDLink
+                  href="https://caniuse.com/?search=webhid"
+                  target="_blank"
+                />
+              ),
+            }}
+          />
         </p>
       </UsbError>
     </ErrorHome>

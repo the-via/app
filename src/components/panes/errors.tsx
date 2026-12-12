@@ -14,7 +14,8 @@ import {useAppSelector} from 'src/store/hooks';
 import {DeviceInfo} from 'src/types/types';
 import {formatNumberAsHex} from 'src/utils/format';
 import styled from 'styled-components';
-import {Link, useLocation} from 'wouter';
+import {useLocation} from 'wouter';
+import {TabLink} from '../menus/tab-link';
 import {IconButtonContainer} from '../inputs/icon-button';
 import {
   CategoryMenuTooltip,
@@ -28,7 +29,6 @@ import {
   Row,
   IconContainer,
   SpanOverflowCell,
-  CategoryIconContainer,
 } from './grid';
 import {Pane} from './pane';
 import { useTranslation } from 'react-i18next';
@@ -81,6 +81,7 @@ const ErrorListContainer: React.FC<
 };
 
 const AppErrors: React.FC<{}> = ({}) => {
+  const {t} = useTranslation();
   const errors = useAppSelector(getAppErrors);
   const dispatch = useDispatch();
   return (
@@ -103,7 +104,7 @@ const AppErrors: React.FC<{}> = ({}) => {
               ))}
             </ul>
             <ul>
-              <li>Device: {productName}</li>
+              <li>{t('Device: {{name}}', {name: productName})}</li>
               <li>Vid: {printId(vendorId)}</li>
               <li>Pid: {printId(productId)}</li>
             </ul>
@@ -166,6 +167,7 @@ const ErrorPanes: [ErrorPaneMenu, React.FC, IconProp, string][] = [
 ];
 
 export const Errors = () => {
+  const {t} = useTranslation();
   const [selectedPane, setSelectedPane] = useState(ErrorPaneMenu.KeyboardAPI);
   const PaneComponent = (ErrorPanes.find(([id]) => selectedPane === id) ||
     ErrorPanes[0])[1];
@@ -184,7 +186,7 @@ export const Errors = () => {
               >
                 <IconContainer>
                   <FontAwesomeIcon icon={Icon} />
-                  <MenuTooltip>{menuName}</MenuTooltip>
+                  <MenuTooltip>{t(menuName)}</MenuTooltip>
                 </IconContainer>
               </Row>
             ))}
@@ -198,25 +200,28 @@ export const Errors = () => {
   );
 };
 
-export const ErrorLink = () => {
+export const ErrorLink = ({disabled = false}: {disabled?: boolean}) => {
+  const {t} = useTranslation();
   const appErrors = useAppSelector(getAppErrors);
   const [location] = useLocation();
   const isSelectedRoute = location === '/errors';
   if (appErrors.length) {
     return (
-      <Link to="/errors">
-        <CategoryIconContainer $selected={isSelectedRoute}>
-          <FontAwesomeIcon
-            size={'xl'}
-            icon={ErrorsPaneConfig.icon}
-            color={isSelectedRoute ? 'inherit' : 'gold'}
-          />
-          <CategoryMenuTooltip>
-            {appErrors.length} error
-            {appErrors.length > 1 ? 's' : ''}
-          </CategoryMenuTooltip>
-        </CategoryIconContainer>
-      </Link>
+      <TabLink
+        path="/errors"
+        label={t('Errors: {{count}}', {count: appErrors.length})}
+        disabled={disabled}
+        selected={isSelectedRoute}
+      >
+        <FontAwesomeIcon
+          size={'xl'}
+          icon={ErrorsPaneConfig.icon}
+          color={isSelectedRoute ? 'inherit' : 'gold'}
+        />
+        <CategoryMenuTooltip>
+          {t('Errors: {{count}}', {count: appErrors.length})}
+        </CategoryMenuTooltip>
+      </TabLink>
     );
   }
 

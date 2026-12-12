@@ -1,3 +1,4 @@
+import {useTranslation} from 'react-i18next';
 import type {VIADefinitionV2, VIADefinitionV3} from '@the-via/reader';
 import {resolveDefinitionName} from 'src/utils/definition-name';
 import {FC, useState} from 'react';
@@ -13,6 +14,7 @@ import {
   getSelectedKeyboardAPI,
 } from 'src/store/devicesSlice';
 import {useAppSelector} from 'src/store/hooks';
+import {getSelectedFlashModeCommand} from 'src/store/menusSlice';
 import {
   getSelected256PaletteColor,
   setSelectedPaletteColor,
@@ -71,6 +73,7 @@ const ControlGroupHeader = styled.div`
 `;
 
 const TestControls = () => {
+  const {t} = useTranslation();
   const [isChecked, setIsChecked] = useState(true);
   const [rangeVal, setRangeVal] = useState(0);
   const [colorVal, setColorVal] = useState<[number, number]>([0, 0]);
@@ -80,26 +83,26 @@ const TestControls = () => {
   const selectedPaletteColor = useAppSelector(getSelected256PaletteColor);
   const dispatch = useDispatch();
   const selectOptions = [
-    {label: 'Option 1', value: '0'},
-    {label: 'Option 2', value: '1'},
+    {label: t('Option 1'), value: '0'},
+    {label: t('Option 2'), value: '1'},
   ];
   return (
     <ControlGroup>
-      <ControlGroupHeader>Controls</ControlGroupHeader>
+      <ControlGroupHeader>{t('Controls')}</ControlGroupHeader>
       <ControlRow>
-        <Label>Button</Label>
+        <Label>{t('Button')}</Label>
         <Detail>
-          <AccentButton>Click</AccentButton>
+          <AccentButton>{t('Click')}</AccentButton>
         </Detail>
       </ControlRow>
       <ControlRow>
-        <Label>Disabled Button</Label>
+        <Label>{t('Disabled Button')}</Label>
         <Detail>
-          <AccentButton disabled>Disabled</AccentButton>
+          <AccentButton disabled>{t('Disabled')}</AccentButton>
         </Detail>
       </ControlRow>
       <ControlRow>
-        <Label>Text Input</Label>
+        <Label>{t('Text Input')}</Label>
         <Detail>
           <TextInput />
         </Detail>
@@ -183,7 +186,9 @@ const TestControls = () => {
 };
 
 export const Debug: FC = () => {
+  const {t} = useTranslation();
   const api = useAppSelector(getSelectedKeyboardAPI);
+  const flashModeCommand = useAppSelector(getSelectedFlashModeCommand);
   const connectedDevices = useAppSelector(getConnectedDevices);
 
   // Temporary patch that gets the page to load
@@ -226,9 +231,9 @@ export const Debug: FC = () => {
         <Container>
           {/* <GithubUserData /> */}
           <ControlGroup>
-            <ControlGroupHeader>Key Testing</ControlGroupHeader>
+            <ControlGroupHeader>{t('Key Testing')}</ControlGroupHeader>
             <ControlRow>
-              <Label>Show Matrix</Label>
+              <Label>{t('Show Matrix')}</Label>
               <Detail>
                 <AccentSlider
                   isChecked={showMatrix}
@@ -237,7 +242,7 @@ export const Debug: FC = () => {
               </Detail>
             </ControlRow>
             <ControlRow>
-              <Label>Set next key</Label>
+              <Label>{t('Set next key')}</Label>
               <Detail>
                 <AccentButton
                   onClick={() => {
@@ -255,16 +260,16 @@ export const Debug: FC = () => {
                     }
                   }}
                 >
-                  Next
+                  {t('Next')}
                 </AccentButton>
               </Detail>
             </ControlRow>
           </ControlGroup>
           {options && (
             <ControlGroup>
-              <ControlGroupHeader>Layout Testing</ControlGroupHeader>
+              <ControlGroupHeader>{t('Layout Testing')}</ControlGroupHeader>
               <ControlRow>
-                <Label>Dummy Keyboard</Label>
+                <Label>{t('Dummy Keyboard')}</Label>
                 <Detail>
                   <AccentSelect
                     onChange={(option: any) =>
@@ -288,34 +293,40 @@ export const Debug: FC = () => {
           {api && (
             <ControlGroup>
               <ControlGroupHeader>
-                Connected Device Debugging
+                {t('Connected Device Debugging')}
               </ControlGroupHeader>
               <ControlRow>
-                <Label>EEPROM Reset</Label>
+                <Label>{t('EEPROM Reset')}</Label>
                 <Detail>
                   <AccentButton onClick={() => api.resetEEPROM()}>
-                    Reset
+                    {t('Reset')}
                   </AccentButton>
                 </Detail>
               </ControlRow>
+              {flashModeCommand && (
+                <ControlRow>
+                  <Label>{t('Bootloader Jump')}</Label>
+                  <Detail>
+                    <AccentButton
+                      onClick={() =>
+                        api.setCustomMenuValue(...flashModeCommand)
+                      }
+                    >
+                      {t('Jump')}
+                    </AccentButton>
+                  </Detail>
+                </ControlRow>
+              )}
               <ControlRow>
-                <Label>Bootloader Jump</Label>
-                <Detail>
-                  <AccentButton onClick={() => api.jumpToBootloader()}>
-                    Jump
-                  </AccentButton>
-                </Detail>
-              </ControlRow>
-              <ControlRow>
-                <Label>Clear all macros</Label>
+                <Label>{t('Clear all macros')}</Label>
                 <Detail>
                   <AccentButton onClick={() => api.resetMacros()}>
-                    Clear
+                    {t('Clear')}
                   </AccentButton>
                 </Detail>
               </ControlRow>
               <ControlRow>
-                <Label>Benchmark Switch State Query Speed</Label>
+                <Label>{t('Benchmark Switch State Query Speed')}</Label>
                 <Detail>
                   <AccentButton
                     onClick={async () => {
@@ -336,17 +347,19 @@ export const Debug: FC = () => {
                       );
                     }}
                   >
-                    Benchmark
+                    {t('Benchmark')}
                   </AccentButton>
                 </Detail>
               </ControlRow>
             </ControlGroup>
           )}
           <ControlGroup>
-            <ControlGroupHeader>Device IDs</ControlGroupHeader>
+            <ControlGroupHeader>{t('Device IDs')}</ControlGroupHeader>
             <ControlRow>
-              <Label>Connected Devices</Label>
-              <Detail>{Object.values(connectedDevices).length} Devices</Detail>
+              <Label>{t('Connected Devices')}</Label>
+              <Detail>
+                {Object.values(connectedDevices).length} {t('Devices')}
+              </Detail>
             </ControlRow>
             {Object.values(connectedDevices).map((device) => {
               const definitionEntry = allDefinitions.find(
@@ -359,8 +372,7 @@ export const Debug: FC = () => {
                       {resolveDefinitionName(
                         (
                           definitionEntry[1] as
-                            | VIADefinitionV2
-                            | VIADefinitionV3
+                            VIADefinitionV2 | VIADefinitionV3
                         ).name,
                       )}
                     </SubLabel>
@@ -373,9 +385,9 @@ export const Debug: FC = () => {
               return null;
             })}
             <ControlRow>
-              <Label>Local definitions</Label>
+              <Label>{t('Local definitions')}</Label>
               <Detail>
-                {Object.values(localDefinitions).length} Definitions
+                {Object.values(localDefinitions).length} {t('Definitions')}
               </Detail>
             </ControlRow>
             {Object.values(localDefinitions).map(([id, definition], idx) => (
@@ -390,9 +402,9 @@ export const Debug: FC = () => {
             <ControlRow>
               <details>
                 <summary>
-                  <Label>Remote definitions</Label>
+                  <Label>{t('Remote definitions')}</Label>
                   <Detail>
-                    {Object.values(remoteDefinitions).length} Definitions
+                    {Object.values(remoteDefinitions).length} {t('Definitions')}
                   </Detail>
                 </summary>
                 {Object.values(remoteDefinitions).map(

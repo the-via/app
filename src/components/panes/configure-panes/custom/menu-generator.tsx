@@ -60,7 +60,7 @@ type Props = {
 function isItem(
   elem: VIAMenu | VIAItem | VIAItemSlice | VIASubmenu | VIASubmenuSlice,
 ): boolean {
-  return 'type' in elem;
+  return 'type' in elem || typeof elem.content === 'string';
 }
 
 function isSlice(

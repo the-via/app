@@ -1,3 +1,4 @@
+import {useTranslation} from 'react-i18next';
 import React from 'react';
 import {AccentSelect} from './inputs/accent-select';
 import {AccentSlider} from './inputs/accent-slider';
@@ -21,6 +22,7 @@ function Layouts({
   onLayoutChange,
   RowComponent = IndentedControlRow,
 }: Props): JSX.Element | null {
+  const {t} = useTranslation();
   const selectedOptionKeys = useAppSelector(getDesignSelectedOptionKeys);
   const dispatch = useDispatch();
 
@@ -37,30 +39,27 @@ function Layouts({
   }
 
   const LayoutControls = definition.layouts.labels.map((label, layoutKey) => {
-    const optionKeys = definition.layouts.optionKeys[layoutKey];
-
     // Multiple versions of this layout
     if (Array.isArray(label)) {
       const name = label[0];
       const options = label.slice(1);
 
       const selectElementOptions = options.map((option, optionIndex) => ({
-        label: option,
-        value: optionKeys[optionIndex],
+        label: t(option),
+        value: optionIndex,
       }));
 
       return (
         <RowComponent key={`${layoutKey}-${name}`}>
-          <Label>{name}</Label>
+          <Label>{t(name)}</Label>
           <Detail>
             <AccentSelect
               onChange={(option: any) => {
-                if (option && option.label) {
-                  const optionIndex = options.indexOf(option.label);
+                if (option) {
                   const optionKeys = Array.from(selectedOptionKeys).map(
                     (i) => i || 0,
                   );
-                  optionKeys[layoutKey] = optionIndex;
+                  optionKeys[layoutKey] = option.value;
                   dispatch(updateSelectedOptionKeys(optionKeys));
                 }
               }}
@@ -78,7 +77,7 @@ function Layouts({
     if (typeof label === 'string') {
       return (
         <RowComponent key={`${layoutKey}-${label}`}>
-          <Label>{label}</Label>
+          <Label>{t(label)}</Label>
           <Detail>
             <AccentSlider
               isChecked={Boolean(selectedOptionKeys[layoutKey])}
