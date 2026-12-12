@@ -274,32 +274,33 @@ test('discovers ATm32U4DFU passively and connects using only GETSTATUS', async (
   }
 });
 
+const stm32Device = (name: string, protocol: number) =>
+  ({
+    vendorId: stm32.vendorId,
+    productId: stm32.productId,
+    productName: name,
+    configurations: [
+      {
+        interfaces: [
+          {
+            alternates: [
+              {
+                alternateSetting: 0,
+                interfaceClass: 0xfe,
+                interfaceSubclass: 1,
+                interfaceProtocol: protocol,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  } as UsbDevice);
+
 test('DFU detection tracks authorized bootloaders across re-enumeration', async () => {
-  const device = (name: string, protocol: number) =>
-    ({
-      vendorId: stm32.vendorId,
-      productId: stm32.productId,
-      productName: name,
-      configurations: [
-        {
-          interfaces: [
-            {
-              alternates: [
-                {
-                  alternateSetting: 0,
-                  interfaceClass: 0xfe,
-                  interfaceSubclass: 1,
-                  interfaceProtocol: protocol,
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    } as UsbDevice);
-  const runtime = device('Keyboard', 1);
-  const first = device('First bootloader', 2);
-  const second = device('Second bootloader', 2);
+  const runtime = stm32Device('Keyboard', 1);
+  const first = stm32Device('First bootloader', 2);
+  const second = stm32Device('Second bootloader', 2);
   const scans: ((devices: UsbDevice[]) => void)[] = [];
   const usb = Object.assign(new EventTarget(), {
     getDevices: () =>
@@ -331,6 +332,59 @@ test('DFU detection tracks authorized bootloaders across re-enumeration', async 
   usb.dispatchEvent(new Event('connect'));
   assert.deepEqual(scans, []);
   assert.deepEqual(changes, [[], [first, second], [second]]);
+});
+
+test('jump polling finds a bootloader without a USB event and stops on cleanup', async (t) => {
+  t.mock.timers.enable({apis: ['setInterval', 'setTimeout']});
+  const lily = stm32Device('STM32 BOOTLOADER', 2);
+  const devices: UsbDevice[] = [];
+  const usb = Object.assign(new EventTarget(), {
+    getDevices: t.mock.fn(async () => [...devices]),
+    requestDevice: async () => assert.fail('Unexpected USB chooser'),
+  });
+  const timeout = t.mock.fn();
+  const found: UsbDevice[] = [];
+  const stop = watchDfuDevices(
+    usb,
+    (scan) => found.push(...scan.keys()),
+    timeout,
+  );
+  await Promise.resolve();
+  devices.push(lily);
+  t.mock.timers.tick(499);
+  assert.equal(usb.getDevices.mock.callCount(), 1);
+  t.mock.timers.tick(1);
+  await Promise.resolve();
+  assert.deepEqual(found, [lily]);
+  stop();
+  t.mock.timers.tick(5000);
+  assert.equal(usb.getDevices.mock.callCount(), 2);
+  assert.equal(timeout.mock.callCount(), 0);
+});
+
+test('jump timeout waits for the final scan and then leaves only USB events active', async (t) => {
+  t.mock.timers.enable({apis: ['setInterval', 'setTimeout']});
+  const usb = Object.assign(new EventTarget(), {
+    getDevices: t.mock.fn(async () => []),
+    requestDevice: async () => assert.fail('Unexpected USB chooser'),
+  });
+  const timeout = t.mock.fn();
+  const stop = watchDfuDevices(usb, () => {}, timeout);
+  for (let i = 0; i < 10; i++) {
+    await Promise.resolve();
+    t.mock.timers.tick(500);
+  }
+  assert.equal(timeout.mock.callCount(), 0);
+  await Promise.resolve();
+  assert.equal(timeout.mock.callCount(), 1);
+  assert.equal(usb.getDevices.mock.callCount(), 11);
+  t.mock.timers.tick(5000);
+  assert.equal(usb.getDevices.mock.callCount(), 11);
+  usb.dispatchEvent(new Event('connect'));
+  await Promise.resolve();
+  assert.equal(usb.getDevices.mock.callCount(), 12);
+  assert.equal(timeout.mock.callCount(), 1);
+  stop();
 });
 const {sectors} = parseFlashMap(
   '@Internal Flash /0x08000000/4*016Kg,1*064Kg,3*128Kg',
