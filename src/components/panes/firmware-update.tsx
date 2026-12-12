@@ -143,19 +143,8 @@ export function FirmwareUpdate({onNavigationLockChange}: Props) {
       (device) => !jumpAttempt.before.has(device),
     );
   useEffect(() => {
-    if (!jumpAttempt) return;
-    if (newDfuDetected) {
-      setJumpAttempt(undefined);
-      return;
-    }
-    if (jumpAttempt.timedOut) return;
-    const timer = window.setTimeout(() => {
-      setJumpAttempt((current) =>
-        current === jumpAttempt ? {...current, timedOut: true} : current,
-      );
-    }, 5000);
-    return () => window.clearTimeout(timer);
-  }, [jumpAttempt, newDfuDetected]);
+    if (newDfuDetected) setJumpAttempt(undefined);
+  }, [newDfuDetected]);
   const [image, setImage] = useState<{name: string; bytes: Uint8Array}>();
   const [confirmingFlash, setConfirmingFlash] = useState(false);
   const [massErase, setMassErase] = useState(false);
@@ -192,9 +181,20 @@ export function FirmwareUpdate({onNavigationLockChange}: Props) {
   };
   useEffect(() => {
     const usb = getWebUsb();
-    if (usb && window.isSecureContext)
-      return watchDfuDevices(usb, setDetectedDevices);
-  }, []);
+    if (!usb || !window.isSecureContext) return;
+    const onTimeout = () => {
+      setJumpAttempt((current) =>
+        current && current === jumpAttempt
+          ? {...current, timedOut: true}
+          : current,
+      );
+    };
+    return watchDfuDevices(
+      usb,
+      setDetectedDevices,
+      jumpAttempt && !jumpAttempt.timedOut ? onTimeout : undefined,
+    );
+  }, [jumpAttempt]);
   useEffect(() => {
     const usb = getWebUsb();
     const disconnect = (event: Event) => {

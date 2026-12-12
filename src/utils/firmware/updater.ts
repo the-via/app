@@ -86,10 +86,14 @@ function findBootloaderInterface(device: UsbDevice, profile: Profile) {
 export function watchDfuDevices(
   usb: WebUsb,
   onChange: (devices: Map<UsbDevice, string>) => void,
+  onJumpTimeout?: () => void,
 ) {
   let generation = 0;
+  let scanning = false;
+  let finalScan = false;
   const refresh = async () => {
     const current = ++generation;
+    scanning = true;
     try {
       const devices = await usb.getDevices();
       if (current !== generation) return;
@@ -102,13 +106,37 @@ export function watchDfuDevices(
       onChange(detected);
     } catch {
       if (current === generation) onChange(new Map());
+    } finally {
+      if (current === generation) {
+        scanning = false;
+        if (finalScan) {
+          finalScan = false;
+          onJumpTimeout?.();
+        }
+      }
     }
   };
   usb.addEventListener('connect', refresh);
   usb.addEventListener('disconnect', refresh);
   void refresh();
+  // A bootloader can enumerate without a WebUSB connect event. Only poll
+  // during a jump, and let the last scan settle before showing the warning.
+  let poll: ReturnType<typeof setInterval> | undefined;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  if (onJumpTimeout) {
+    deadline = setTimeout(() => {
+      clearInterval(poll);
+      finalScan = true;
+      void refresh();
+    }, 5000);
+    poll = setInterval(() => {
+      if (!scanning) void refresh();
+    }, 500);
+  }
   return () => {
     generation++;
+    clearInterval(poll);
+    clearTimeout(deadline);
     usb.removeEventListener('connect', refresh);
     usb.removeEventListener('disconnect', refresh);
   };
