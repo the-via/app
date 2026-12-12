@@ -17,11 +17,13 @@ import {useAppSelector} from 'src/store/hooks';
 import {
   getShowDesignTab,
   getShowConsoleTab,
+  getShowFirmwareUpdateTab,
   getShowDesignTabConfirmationNotice,
   getDisableFastRemap,
   getShowSliderValuesMode,
   toggleCreatorMode,
   toggleConsoleTab,
+  setShowFirmwareUpdateTab,
   toggleFastRemap,
   updateShowSliderValuesMode,
   getThemeMode,
@@ -65,6 +67,7 @@ export const Settings = () => {
   const {t} = useTranslation();
   const dispatch = useDispatch();
   const showDesignTab = useAppSelector(getShowDesignTab);
+  const showFirmwareUpdateTab = useAppSelector(getShowFirmwareUpdateTab);
   const showConsoleTab = useAppSelector(getShowConsoleTab);
   const showDesignTabConfirmationNotice = useAppSelector(
     getShowDesignTabConfirmationNotice,
@@ -159,6 +162,15 @@ export const Settings = () => {
                 <AccentSlider
                   onChange={() => dispatch(toggleConsoleTab())}
                   isChecked={showConsoleTab}
+                />
+              </Detail>
+            </ControlRow>
+            <ControlRow>
+              <Label>{t('Show Firmware Update tab')}</Label>
+              <Detail>
+                <AccentSlider
+                  onChange={(enabled) => dispatch(setShowFirmwareUpdateTab(enabled))}
+                  isChecked={showFirmwareUpdateTab}
                 />
               </Detail>
             </ControlRow>

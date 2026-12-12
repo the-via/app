@@ -21,12 +21,13 @@ const idExists = ({productId, vendorId}: Device, vpidMap: VendorProductIdMap) =>
 
 export const getRecognisedDevices = async (
   vpidMap: VendorProductIdMap,
-  forceRequest = false,
+  includeUnlisted = false,
+  requestAuthorization = false,
 ) => {
-  const usbDevices = await scanDevices(forceRequest);
+  const usbDevices = await scanDevices(requestAuthorization);
   return usbDevices.filter((device) => {
     const validVendorProduct = idExists(device, vpidMap);
     // attempt connection
-    return (validVendorProduct || forceRequest) && canConnect(device);
+    return (validVendorProduct || includeUnlisted) && canConnect(device);
   });
 };

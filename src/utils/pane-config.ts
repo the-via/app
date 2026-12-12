@@ -6,6 +6,7 @@ import {
   faKeyboard,
   faStethoscope,
 } from '@fortawesome/free-solid-svg-icons';
+import {firmwareUpdateIcon} from '../components/icons/firmware-update';
 import {ConfigurePane} from '../components/panes/configure';
 import {Debug} from '../components/panes/debug';
 import {DesignTab} from '../components/panes/design';
@@ -13,6 +14,8 @@ import {Settings} from '../components/panes/settings';
 import {Test} from '../components/panes/test';
 import {ErrorsPaneConfig} from '../components/panes/errors';
 import {HIDConsole} from '../components/panes/hid-console';
+
+import {FirmwareUpdate} from '../components/panes/firmware-update';
 
 export default [
   {
@@ -42,6 +45,13 @@ export default [
     icon: faTerminal,
     path: '/console',
     title: 'HID Console',
+  },
+  {
+    key: 'firmware',
+    component: FirmwareUpdate,
+    icon: firmwareUpdateIcon,
+    path: '/firmware',
+    title: 'Firmware Update',
   },
   {
     key: 'settings',

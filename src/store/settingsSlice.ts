@@ -56,6 +56,10 @@ const settingsSlice = createSlice({
     toggleCreatorMode: (state) => {
       toggleBool(state, 'showDesignTab');
     },
+    setShowFirmwareUpdateTab: (state, action: PayloadAction<boolean>) => {
+      state.showFirmwareUpdateTab = action.payload;
+      setSettings(state);
+    },
     toggleConsoleTab: (state) => {
       toggleBool(state, 'showConsoleTab');
     },
@@ -131,6 +135,7 @@ export const {
   updateShowSliderValuesMode,
   toggleCreatorMode,
   toggleConsoleTab,
+  setShowFirmwareUpdateTab,
   setShowDesignTab,
   setTestMatrixEnabled,
   setShowDesignTabConfirmationNotice,
@@ -157,6 +162,8 @@ export const getShowSliderValuesMode = (state: RootState) =>
   webGLIsAvailable ? state.settings.ShowSliderValuesMode : 'Slider Only';
 export const getShowDesignTab = (state: RootState) =>
   state.settings.showDesignTab;
+export const getShowFirmwareUpdateTab = (state: RootState) =>
+  state.settings.showFirmwareUpdateTab;
 export const getShowConsoleTab = (state: RootState) =>
   state.settings.showConsoleTab;
 export const getShowDesignTabConfirmationNotice = (state: RootState) =>

@@ -1,3 +1,4 @@
+import {useTranslation} from 'react-i18next';
 import React from 'react';
 import Select, {Props} from 'react-select';
 const customStyles = {
@@ -88,6 +89,14 @@ const customStyles = {
   },
 };
 
-export const AccentSelect: React.FC<Props> = (props) => (
-  <Select {...props} styles={customStyles} />
-);
+export const AccentSelect: React.FC<Props> = (props) => {
+  const {t} = useTranslation();
+  return (
+    <Select
+      placeholder={t('Select...')}
+      noOptionsMessage={() => t('No options')}
+      {...props}
+      styles={customStyles}
+    />
+  );
+};

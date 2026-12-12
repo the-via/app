@@ -11,7 +11,7 @@ import {
 } from '../../../../../components/inputs/autocomplete-keycode';
 import {ErrorMessage} from '../../../../styled';
 import styled from 'styled-components';
-import {useTranslation} from 'react-i18next';
+import {Trans, useTranslation} from 'react-i18next';
 
 const TextArea = styled.textarea`
   box-sizing: border-box;
@@ -144,7 +144,9 @@ export const ScriptMode: React.FC<{
           minChar={0}
           textAreaComponent={TextArea as any}
           movePopupAsYouType={true}
-          placeholder={`Enter the macro you want M${macroIndex} to execute...`}
+          placeholder={t('Enter the macro you want M{{index}} to execute...', {
+            index: macroIndex,
+          })}
           trigger={{
             '?': {
               dataProvider: findKeycodes,
@@ -179,11 +181,17 @@ export const ScriptMode: React.FC<{
         <DescriptionLabel>
           <ToastErrorMessage>{errorMessage}</ToastErrorMessage>
           <Message>
-            {t('Enter text directly, or wrap')}{' '}
-            <Link href="https://docs.qmk.fm/#/keycodes_basic" target="_blank">
-              {t('Basic Keycodes')}
-            </Link>{' '}
-            {t('in {}')}
+            <Trans
+              i18nKey="Enter text directly, or wrap <docs>Basic Keycodes</docs> in {}"
+              components={{
+                docs: (
+                  <Link
+                    href="https://docs.qmk.fm/#/keycodes_basic"
+                    target="_blank"
+                  />
+                ),
+              }}
+            />
           </Message>
           <Message>
             {t('Single tap')}: {'{KC_XXX}'}

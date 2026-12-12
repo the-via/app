@@ -109,7 +109,7 @@ export const MacroEditControls: React.FC<{
                     color="var(--color_label)"
                     icon={faUndo}
                   />
-                  <IconButtonTooltip>Undo Changes</IconButtonTooltip>
+                  <IconButtonTooltip>{t('Undo Changes')}</IconButtonTooltip>
                 </IconButtonContainer>
                 <IconButtonContainer
                   disabled={!hasUnsavedChanges || isRecording}
@@ -120,7 +120,7 @@ export const MacroEditControls: React.FC<{
                     color="var(--color_label)"
                     icon={faSave}
                   />
-                  <IconButtonTooltip>Save Changes</IconButtonTooltip>
+                  <IconButtonTooltip>{t('Save Changes')}</IconButtonTooltip>
                 </IconButtonContainer>
               </MacroControlGroupContainer>
               <MacroControlGroupDivider />
@@ -139,7 +139,7 @@ export const MacroEditControls: React.FC<{
                 color="var(--color_label)"
                 icon={faTrash}
               />
-              <IconButtonTooltip>Delete Macro</IconButtonTooltip>
+              <IconButtonTooltip>{t('Delete Macro')}</IconButtonTooltip>
             </IconButtonContainer>
           </MacroControlGroupContainer>
           <MacroControlGroupDivider />

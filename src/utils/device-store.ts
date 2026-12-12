@@ -30,6 +30,7 @@ const defaultStoreData = {
   settings: {
     showDesignTab: false,
     showConsoleTab: false,
+    showFirmwareUpdateTab: false,
     disableFastRemap: false,
     ShowSliderValuesMode: 'Slider Only' as const,
     renderMode: '2D' as const,

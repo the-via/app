@@ -52,13 +52,13 @@ import {KeycodesVersionProtocolError} from 'src/utils/keycodes-version';
 const selectConnectedDeviceRetry = createRetry(8, 100);
 
 export const selectConnectedDeviceByPath =
-  (path: string): AppThunk =>
+  (path: string): AppThunk<Promise<void>> =>
   async (dispatch, getState) => {
     // John you drongo, don't trust the compiler, dispatches are totes awaitable for async thunks
     await dispatch(reloadConnectedDevices());
     const connectedDevice = getConnectedDevices(getState())[path];
     if (connectedDevice) {
-      dispatch(selectConnectedDevice(connectedDevice));
+      await dispatch(selectConnectedDevice(connectedDevice));
     }
   };
 
@@ -130,10 +130,10 @@ const selectConnectedDevice =
 // This scans for potentially compatible devices, filter out the ones that have the correct protocol
 // and then optionally will select the first one if the current selection is non-existent
 export const reloadConnectedDevices =
-  (): AppThunk => async (dispatch, getState) => {
+  ({requestAuthorization = false} = {}): AppThunk => async (dispatch, getState) => {
     const state = getState();
     const selectedDevicePath = getSelectedDevicePath(state);
-    const forceRequest = getForceAuthorize(state);
+    const includeUnlisted = getForceAuthorize(state) || requestAuthorization;
 
     // TODO: should we store in local storage for when offline?
     // Might be worth looking at whole store to work out which bits to store locally
@@ -141,7 +141,8 @@ export const reloadConnectedDevices =
 
     const recognisedDevices = await getRecognisedDevices(
       supportedIds,
-      forceRequest,
+      includeUnlisted,
+      requestAuthorization,
     );
 
     const protocolVersions = await Promise.all(

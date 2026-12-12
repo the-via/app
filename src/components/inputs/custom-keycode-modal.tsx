@@ -188,7 +188,7 @@ export const KeycodeModal: React.FC<KeycodeModalProps> = (props) => {
             <TextInput
               {...getInputProps()}
               type="text"
-              placeholder={defaultInput || 'KC_NO, 0xFF, etc.'}
+              placeholder={defaultInput || 'KC_NO, 0xFF, …'}
             />
           </div>
           <AutocompleteContainer

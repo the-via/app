@@ -1,3 +1,4 @@
+import {useTranslation} from 'react-i18next';
 import {faSpinner, faUnlock} from '@fortawesome/free-solid-svg-icons';
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {a, config, useSpring} from '@react-spring/three';
@@ -78,6 +79,7 @@ const LazyRouter = React.lazy(async () => {
 });
 
 export const NonSuspenseCanvasRouter = () => {
+  const {t} = useTranslation();
   const [path] = useLocation();
   const body = useRef(document.body);
   const containerRef = useRef(null);
@@ -112,7 +114,7 @@ export const NonSuspenseCanvasRouter = () => {
   const showAuthorizeButton = 'hid' in navigator || OVERRIDE_HID_CHECK;
   const hideCanvasScene =
     !showAuthorizeButton ||
-    ['/settings', '/errors', '/console'].includes(path) ||
+    ['/settings', '/errors', '/console', '/firmware'].includes(path) ||
     hideDesignScene ||
     hideConfigureScene;
   const configureKeyboardIsSelectable = useAppSelector(
@@ -166,10 +168,12 @@ export const NonSuspenseCanvasRouter = () => {
             {showAuthorizeButton ? (
               !selectedDefinition ? (
                 <AccentButtonLarge
-                  onClick={() => dispatch(reloadConnectedDevices())}
+                  onClick={() =>
+                    dispatch(reloadConnectedDevices({requestAuthorization: true}))
+                  }
                   style={{width: 'max-content'}}
                 >
-                  Authorize device
+                  {t('Authorize device')}
                   <FontAwesomeIcon
                     style={{marginLeft: '10px'}}
                     icon={faUnlock}

@@ -46,7 +46,7 @@ export const VIACustomItem = React.memo(
               value={props.value && Array.from(props.value)}
             />
           ) : (
-            props.content
+            t(props.content)
           )}
         </Detail>
       </ControlRow>
