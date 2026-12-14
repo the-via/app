@@ -40,12 +40,25 @@ import {getIsMacroFeatureSupported} from 'src/store/macrosSlice';
 import {getConnectedDevices, getSupportedIds} from 'src/store/devicesSlice';
 import {isElectron} from 'src/utils/running-context';
 import {useAppDispatch} from 'src/store/hooks';
-import {MenuTooltip} from '../inputs/tooltip';
 import {getRenderMode, getSelectedTheme} from 'src/store/settingsSlice';
 import {useTranslation} from 'react-i18next';
 
 const MenuContainer = styled.div`
   padding: 15px 10px 20px 10px;
+`;
+
+const ConfigureRow = styled(Row)`
+  display: flex;
+  align-items: center;
+`;
+
+const MenuName = styled.span`
+  flex: none;
+  width: clamp(6em, 17vw, 9em);
+  margin-left: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-weight: 400;
 `;
 
 const BadgeRow = styled.div`
@@ -296,18 +309,18 @@ const ConfigureGrid = () => {
       <Grid style={{pointerEvents: 'none'}}>
         <MenuCell style={{pointerEvents: 'all'}}>
           <MenuContainer>
-            {(KeyboardRows || []).map(
-              ({Icon, Title}: {Icon: any; Title: string}, idx: number) => (
-                <Row
+            {KeyboardRows.map(
+              ({Icon, Title}: {Icon: any; Title: string}, idx) => (
+                <ConfigureRow
                   key={idx}
-                  onClick={(_) => setRow(idx)}
+                  onClick={() => setRow(idx)}
                   $selected={selectedRow === idx}
                 >
                   <IconContainer>
                     <Icon />
-                    <MenuTooltip>{t(Title)}</MenuTooltip>
                   </IconContainer>
-                </Row>
+                  <MenuName>{t(Title)}</MenuName>
+                </ConfigureRow>
               ),
             )}
           </MenuContainer>
