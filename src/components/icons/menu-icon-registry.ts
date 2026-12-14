@@ -1,0 +1,108 @@
+import {
+  combosIcon,
+  curveIcon,
+  diagonalArrowsIcon,
+  dksIcon,
+  encoderIcon,
+  joystickIcon,
+  lightIndicatorIcon,
+  qmkIcon,
+  socdIcon,
+  splitKeyboardIcon,
+  switchIcon,
+  tapDanceIcon,
+  verticalArrowsIcon,
+  vibratingKeyboardIcon,
+} from './menu-icons';
+import {faBluetoothB, faUsb} from '@fortawesome/free-brands-svg-icons';
+import type {IconDefinition} from '@fortawesome/fontawesome-svg-core';
+import {
+  faBatteryHalf,
+  faBolt,
+  faCircleInfo,
+  faCircleQuestion,
+  faComputerMouse,
+  faCrosshairs,
+  faDisplay,
+  faFlask,
+  faGamepad,
+  faGaugeHigh,
+  faGears,
+  faHeadphones,
+  faHeartPulse,
+  faHourglassHalf,
+  faLayerGroup,
+  faLightbulb,
+  faLock,
+  faMagnet,
+  faMicrochip,
+  faMoon,
+  faRepeat,
+  faRightLeft,
+  faShield,
+  faSliders,
+  faUserGear,
+  faWandMagicSparkles,
+  faWaveSquare,
+  faWifi,
+  faWrench,
+} from '@fortawesome/free-solid-svg-icons';
+
+// Keep JSON names independent of the artwork.
+const icons = new Map<string, IconDefinition>([
+  ['battery-icon', faBatteryHalf],
+  ['bluetooth-icon', faBluetoothB],
+  ['bolt-icon', faBolt],
+  ['combos-icon', combosIcon],
+  ['controller-icon', faGamepad],
+  ['crosshair-icon', faCrosshairs],
+  ['curve-icon', curveIcon],
+  ['display-icon', faDisplay],
+  ['dks-icon', dksIcon],
+  ['encoder-icon', encoderIcon],
+  ['flask-icon', faFlask],
+  ['gauge-icon', faGaugeHigh],
+  ['gears-icon', faGears],
+  ['headphones-icon', faHeadphones],
+  ['heart-icon', faHeartPulse],
+  ['hourglass-icon', faHourglassHalf],
+  ['info-icon', faCircleInfo],
+  ['joystick-icon', joystickIcon],
+  ['layers-icon', faLayerGroup],
+  ['light-indicator-icon', lightIndicatorIcon],
+  ['lightbulb-icon', faLightbulb],
+  ['lock-icon', faLock],
+  ['magic-wand-icon', faWandMagicSparkles],
+  ['magnet-icon', faMagnet],
+  ['microchip-icon', faMicrochip],
+  ['moon-icon', faMoon],
+  ['mouse-icon', faComputerMouse],
+  ['opposing-arrows-diagonal-icon', diagonalArrowsIcon],
+  ['opposing-arrows-horizontal-icon', faRightLeft],
+  ['opposing-arrows-vertical-icon', verticalArrowsIcon],
+  ['qmk-settings-icon', qmkIcon],
+  ['questionmark-icon', faCircleQuestion],
+  ['repeat-icon', faRepeat],
+  ['shield-icon', faShield],
+  ['sliders-icon', faSliders],
+  ['socd-icon', socdIcon],
+  ['split-keyboard-icon', splitKeyboardIcon],
+  ['switch-icon', switchIcon],
+  ['tap-dance-icon', tapDanceIcon],
+  ['usb-icon', faUsb],
+  ['user-icon', faUserGear],
+  ['vibrating-keyboard-icon', vibratingKeyboardIcon],
+  ['waveform-icon', faWaveSquare],
+  ['wireless-icon', faWifi],
+  ['wrench-icon', faWrench],
+]);
+
+export function getCustomMenuIcon(label: string, icon?: string) {
+  const configured = icon && icons.get(icon);
+  if (configured) return configured;
+
+  if (/light|rgb/i.test(label)) return faLightbulb;
+  if (/audio|sound/i.test(label)) return faHeadphones;
+  if (/display|oled|lcd/i.test(label)) return faDisplay;
+  return faMicrochip;
+}
