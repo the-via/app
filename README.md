@@ -18,7 +18,7 @@ Please follow our [Specification documentation](https://www.caniusevia.com/docs/
 
 ## Local development setup
 
-Start by cloning [`the-via/keyboards`](github.com/the-via/keyboards) then install dependencies with `npm install` and finally `npm run build`. You should see
+Start by cloning [`the-via/keyboards`](https://github.com/the-via/keyboards.git) then install dependencies with `npm install` and finally `npm run build`. You should see
 the output folder `dist`. This should be copied or symlinked to our repo's `public/definitions` folder.
 
 ```bash
