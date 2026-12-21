@@ -2,7 +2,7 @@ export interface Profile {
   name: string;
   vendorId: number;
   productId: number;
-  protocol: 'dfuse' | 'standard' | 'avr' | 'wb32';
+  protocol: 'picoboot' | 'dfuse' | 'standard' | 'avr' | 'wb32';
   alternate: number;
   capacity?: number;
   eepromSize?: number;
@@ -24,6 +24,20 @@ const avr = (
 });
 
 export const profiles: Profile[] = [
+  {
+    name: 'RP2040',
+    vendorId: 0x2e8a,
+    productId: 0x0003,
+    protocol: 'picoboot',
+    alternate: 0,
+  },
+  {
+    name: 'RP2350',
+    vendorId: 0x2e8a,
+    productId: 0x000f,
+    protocol: 'picoboot',
+    alternate: 0,
+  },
   {
     name: 'STM32 DFU',
     vendorId: 0x0483,

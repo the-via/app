@@ -1,3 +1,4 @@
+import {FirmwareError} from './errors';
 // The subset of WebUSB used by the firmware transports.
 export interface UsbAlternate {
   alternateSetting: number;
@@ -63,14 +64,18 @@ export function input(result: InputResult, expected?: number): DataView {
     !result.data ||
     (expected !== undefined && result.data.byteLength !== expected)
   ) {
-    throw new Error('Incomplete USB response (' + result.status + ').');
+    throw new FirmwareError('Incomplete USB response ({{status}}).', {
+      status: result.status,
+    });
   }
   return result.data;
 }
 
 export function output(result: OutputResult, expected: number) {
   if (result.status !== 'ok' || result.bytesWritten !== expected) {
-    throw new Error('Incomplete USB write (' + result.status + ').');
+    throw new FirmwareError('Incomplete USB write ({{status}}).', {
+      status: result.status,
+    });
   }
 }
 
@@ -112,7 +117,7 @@ export async function dfuDescriptor(
   let nameIndex = 0;
   let functional: DataView | undefined;
   let shared: DataView | undefined;
-  for (let offset = 0; offset + 2 <= bytes.byteLength;) {
+  for (let offset = 0; offset + 2 <= bytes.byteLength; ) {
     const length = bytes.getUint8(offset);
     const type = bytes.getUint8(offset + 1);
     if (length < 2 || offset + length > bytes.byteLength)

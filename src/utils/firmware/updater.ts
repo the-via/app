@@ -1,3 +1,4 @@
+import {FirmwareError} from './errors';
 import {
   Dfu,
   openAvr,
@@ -17,6 +18,9 @@ import {
   type Profile,
 } from './images';
 import {dfuDescriptor, interfaceName, type UsbDevice, type WebUsb} from './usb';
+import {openPicoboot} from './picoboot';
+import {maxUf2Size, parseUf2} from './uf2';
+import {caterinaCapacity} from './caterina';
 import {openWb32} from './wb32';
 
 export const getWebUsb = () => (navigator as Navigator & {usb?: WebUsb}).usb;
@@ -43,6 +47,16 @@ function findBootloaderInterface(device: UsbDevice, profile: Profile) {
     for (const iface of config.interfaces) {
       const alt = iface.alternates.find((alt) => {
         if (alt.alternateSetting !== profile.alternate) return false;
+        if (profile.protocol === 'picoboot')
+          return (
+            alt.interfaceClass === 0xff &&
+            alt.endpoints.length === 2 &&
+            ['in', 'out'].every((direction) =>
+              alt.endpoints.some(
+                (ep) => ep.direction === direction && ep.type === 'bulk',
+              ),
+            )
+          );
         if (profile.protocol === 'wb32') {
           return ['in', 'out'].every((direction) =>
             alt.endpoints.some(
@@ -158,6 +172,7 @@ async function target(device: UsbDevice, profile: Profile): Promise<Target> {
       iface.interfaceNumber,
       profile.alternate,
     );
+  if (profile.protocol === 'picoboot') return openPicoboot(device, alt);
   if (profile.protocol === 'wb32')
     return {destination: '0x08000000', ...(await openWb32(device))};
   if (profile.protocol === 'avr') {
@@ -269,12 +284,41 @@ export async function disconnectBootloader(board: Bootloader) {
   });
 }
 
-export async function prepareImage(file: File, board: Bootloader) {
-  const isHex = board.profile.protocol === 'avr';
-  if (!file.name.toLowerCase().endsWith(isHex ? '.hex' : '.bin'))
-    throw new Error(
-      'Choose a ' + (isHex ? '.hex' : '.bin') + ' file for this bootloader.',
+export type FlashTarget = Bootloader | 'caterina' | 'uf2';
+export function extension(target: FlashTarget) {
+  if (target === 'uf2') return '.uf2';
+  if (target === 'caterina') return '.hex';
+  return target.profile.protocol === 'picoboot'
+    ? '.uf2'
+    : target.profile.protocol === 'avr'
+    ? '.hex'
+    : '.bin';
+}
+
+export async function prepareImage(file: File, board: FlashTarget) {
+  const ext = extension(board);
+  if (!file.name.toLowerCase().endsWith(ext))
+    throw new FirmwareError(
+      'Choose a {{extension}} file for this bootloader.',
+      {extension: ext},
     );
+  if (board === 'caterina') {
+    if (file.size > 16 * caterinaCapacity)
+      throw new Error('Invalid firmware file size.');
+    return parseHex(await file.text(), caterinaCapacity);
+  }
+  if (board === 'uf2' || board.profile.protocol === 'picoboot') {
+    if (file.size > maxUf2Size) throw new Error('Invalid UF2 file size.');
+    return parseUf2(
+      new Uint8Array(await file.arrayBuffer()),
+      board === 'uf2'
+        ? undefined
+        : board.profile.productId === 3
+        ? 'RP2040'
+        : 'RP2350',
+    ).image;
+  }
+  const isHex = board.profile.protocol === 'avr';
   if (
     !file.size ||
     file.size >

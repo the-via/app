@@ -11,6 +11,7 @@ import {
   getSelectedKeyboardAPI,
 } from 'src/store/devicesSlice';
 import {
+  extension,
   connectBootloader,
   disconnectBootloader,
   getDfuDisconnectAction,
@@ -21,6 +22,10 @@ import {
   type FirmwareOperation,
   type Bootloader,
 } from 'src/utils/firmware/updater';
+import {getSerial, flashCaterina} from 'src/utils/firmware/caterina';
+import {getDirectoryPicker, copyUf2} from 'src/utils/firmware/uf2';
+import {FirmwareError} from 'src/utils/firmware/errors';
+import type {Phase, Progress} from 'src/utils/firmware/dfu';
 import {hex} from 'src/utils/firmware/images';
 import type {UsbDevice} from 'src/utils/firmware/usb';
 import {AccentButton, PrimaryAccentButton} from '../inputs/accent-button';
@@ -30,6 +35,15 @@ import {AccentSlider} from '../inputs/accent-slider';
 import {AccentUploadButton} from '../inputs/accent-upload-button';
 import {ControlRow, Detail, IndentedControlRow, Label, SubLabel} from './grid';
 import {CenterPane} from './pane';
+
+const phaseLabels: Record<Phase, string> = {
+  Erasing: 'Erasing',
+  Copying: 'Copying firmware…',
+  Finalizing: 'Finalizing firmware transfer…',
+  Writing: 'Writing firmware…',
+  Verifying: 'Verifying firmware…',
+  Restarting: 'Restarting keyboard…',
+};
 
 const Content = styled.section`
   box-sizing: border-box;
@@ -123,11 +137,28 @@ export function FirmwareUpdate({onNavigationLockChange}: Props) {
   const flashModeCommand =
     !switchingTo && support.kind === 'available' ? support.command : undefined;
   const [board, setBoard] = useState<Bootloader>();
+  const methods = [
+    {value: 'usb', label: t('DFU / Pi BOOTSEL')},
+    {value: 'caterina', label: t('Caterina (ATmega32U4)')},
+    {value: 'uf2', label: t('UF2 drive')},
+  ] as const;
+  const [method, setMethod] =
+    useState<(typeof methods)[number]['value']>('usb');
+  const target = method === 'usb' ? board : method;
+  const available =
+    method === 'usb'
+      ? !!getWebUsb()
+      : method === 'caterina'
+      ? !!getSerial()
+      : !!getDirectoryPicker();
+  const pi = board?.profile.protocol === 'picoboot';
   const disconnectAction = board && getDfuDisconnectAction(board);
   const connectionLabel = !board
-    ? 'Connect DFU device'
+    ? 'Connect USB bootloader'
     : disconnectAction === 'exit'
-    ? 'Exit DFU mode'
+    ? pi
+      ? 'Exit BOOTSEL'
+      : 'Exit DFU mode'
     : 'Disconnect DFU device';
   const [detectedDevices, setDetectedDevices] = useState(
     new Map<UsbDevice, string>(),
@@ -158,7 +189,7 @@ export function FirmwareUpdate({onNavigationLockChange}: Props) {
   const [jumpingFrom, setJumpingFrom] = useState<string>();
   useEffect(() => setJumpingFrom(undefined), [selected?.path]);
   const [status, setStatus] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<Error>();
   const [percent, setPercent] = useState<number>();
   const working = useRef(false);
   const leavingDfu = useRef(false);
@@ -213,12 +244,12 @@ export function FirmwareUpdate({onNavigationLockChange}: Props) {
   }, [board]);
 
   const resetStatus = () => {
-    setError('');
+    setError(undefined);
     setStatus('');
     setPercent(undefined);
   };
   const report = (error: unknown) =>
-    setError(error instanceof Error ? error.message : String(error));
+    setError(error instanceof Error ? error : new Error(String(error)));
   async function switchKeyboard(path: string) {
     if (
       board ||
@@ -255,10 +286,13 @@ export function FirmwareUpdate({onNavigationLockChange}: Props) {
         setBoard(next);
       }
     } catch (e) {
-      if (
-        mounted.current &&
-        !(e instanceof DOMException && e.name === 'NotFoundError')
-      ) {
+      if (!mounted.current) return;
+      if (e instanceof DOMException && e.name === 'NotFoundError') {
+        setJumpAttempt(undefined);
+        setStatus(
+          'Device selection canceled. If your keyboard is missing from the device list, make sure it is in bootloader mode and that the required USB drivers and permissions are configured.',
+        );
+      } else {
         report(e);
         if (
           e instanceof DOMException &&
@@ -290,7 +324,9 @@ export function FirmwareUpdate({onNavigationLockChange}: Props) {
         setBoard(undefined);
         setStatus(
           requested
-            ? 'DFU exit requested.'
+            ? pi
+              ? 'BOOTSEL exit requested.'
+              : 'DFU exit requested.'
             : disconnectAction === 'erased'
             ? 'Disconnected. The bootloader is ready for firmware.'
             : 'Disconnected. Reset the keyboard manually to leave DFU mode.',
@@ -312,25 +348,30 @@ export function FirmwareUpdate({onNavigationLockChange}: Props) {
     setConfirmingFlash(false);
     setImage(undefined);
     resetStatus();
-    if (!board || !file) return;
+    if (!target || !file) return;
     try {
-      const bytes = await prepareImage(file, board);
+      const bytes = await prepareImage(file, target);
       if (current === revision.current) setImage({name: file.name, bytes});
     } catch (e) {
       if (current === revision.current) report(e);
     }
   }
   async function run(operation: FirmwareOperation) {
-    if (!board || working.current) return;
+    if (!target || working.current) return;
     if (operation.kind === 'flash' && operation.image !== image?.bytes) return;
     const fullErase = operation.kind === 'erase' || operation.massErase;
-    if (fullErase && (!massErase || !board.canMassErase)) return;
+    if (fullErase && (!massErase || !board?.canMassErase)) return;
     working.current = true;
     setBusy(true);
     setOperationKind(operation.kind);
     resetStatus();
-    setStatus(fullErase ? 'Erasing' : 'Writing');
-    setPercent(0);
+    setStatus(
+      method === 'caterina'
+        ? 'Waiting for bootloader serial port selection…'
+        : method === 'uf2'
+        ? 'Waiting for bootloader drive selection…'
+        : 'Connecting to the bootloader…',
+    );
     const guard = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = '';
@@ -339,15 +380,34 @@ export function FirmwareUpdate({onNavigationLockChange}: Props) {
     let restarting = false;
     let completed = false;
     try {
-      const verified = await runFirmwareOperation(
-        board,
-        operation,
-        (phase, done, total) => {
-          restarting = phase === 'Restarting';
-          setStatus(phase);
-          setPercent(Math.round((100 * done) / total));
-        },
-      );
+      const progress: Progress = (phase, done, total) => {
+        restarting = phase === 'Restarting';
+        setStatus(phaseLabels[phase]);
+        setPercent(restarting ? 100 : Math.round((100 * done) / total));
+      };
+      let verified = false;
+      if (board)
+        verified = await runFirmwareOperation(board, operation, progress);
+      else if (operation.kind === 'flash' && method === 'caterina') {
+        if (!(await flashCaterina(operation.image, progress)))
+          return setStatus(
+            'Serial port selection canceled. Caterina remains active for only a few seconds. Reset your keyboard and select its bootloader port promptly after confirming the firmware update.',
+          );
+        verified = true;
+      } else if (operation.kind === 'flash' && method === 'uf2') {
+        const result = await copyUf2(operation.image, progress);
+        if (result === 'canceled')
+          return setStatus(
+            'Drive selection canceled. No firmware was written. If your keyboard’s drive is missing, make sure it is in bootloader mode and appears as a removable drive on your computer.',
+          );
+        completed = result === 'copied';
+        setStatus(
+          completed
+            ? 'UF2 copied. Check that the keyboard restarts. Firmware was not verified.'
+            : 'The UF2 drive became unavailable. The keyboard may have restarted before VIA could confirm the copy. Check whether it’s running the new firmware before retrying.',
+        );
+        return;
+      } else throw new Error('Unsupported firmware operation.');
       completed = true;
       if (operation.kind === 'erase') {
         setStatus(
@@ -362,9 +422,11 @@ export function FirmwareUpdate({onNavigationLockChange}: Props) {
       }
     } catch (e) {
       setStatus(
-        restarting
+        method === 'uf2'
+          ? 'VIA could not copy the UF2 file.'
+          : restarting
           ? 'Firmware written. Reset the keyboard manually.'
-          : 'Update stopped. Re-enter DFU mode to retry.',
+          : 'Update stopped. Re-enter bootloader mode to retry.',
       );
       report(e);
     } finally {
@@ -373,7 +435,7 @@ export function FirmwareUpdate({onNavigationLockChange}: Props) {
       setBusy(false);
       setOperationKind(undefined);
       setPercent(undefined);
-      clearImage();
+      if (board || completed) clearImage();
       if (!completed || operation.kind === 'flash') setBoard(undefined);
     }
   }
@@ -406,7 +468,9 @@ export function FirmwareUpdate({onNavigationLockChange}: Props) {
       if (mounted.current) setJumpingFrom(undefined);
     }
   };
-  const supported = !!getWebUsb() && window.isSecureContext;
+  const supported =
+    window.isSecureContext &&
+    !!(getWebUsb() || getSerial() || getDirectoryPicker());
   const showJump = !!(api && selected && flashModeCommand && !board);
   function jumpAvailability() {
     if (switchingTo || support.kind === 'loading') return t('Loading...');
@@ -518,73 +582,132 @@ export function FirmwareUpdate({onNavigationLockChange}: Props) {
               </div>
             )}
             <article>
-              {!board && !showJump && !jumpAttempt && !detectedDevices.size && (
+              {!board && (
+                <ControlRow>
+                  <Label>{t('Update method')}</Label>
+                  <Detail>
+                    <AccentSelect
+                      aria-label={t('Update method')}
+                      options={methods}
+                      value={methods.find((m) => m.value === method)}
+                      isDisabled={busy}
+                      onChange={(option) => {
+                        const next = methods.find((m) => m === option);
+                        if (!next || next.value === method) return;
+                        clearImage();
+                        resetStatus();
+                        setJumpAttempt(undefined);
+                        setMethod(next.value);
+                      }}
+                    />
+                  </Detail>
+                </ControlRow>
+              )}
+              {!available ? (
                 <p>
                   {t(
-                    'Put the keyboard in DFU mode, then connect its bootloader.',
+                    method === 'caterina'
+                      ? 'Web Serial is unavailable. Use Chrome or Edge on desktop.'
+                      : method === 'uf2'
+                      ? 'Drive selection is unavailable. Copy the UF2 file to the bootloader drive manually.'
+                      : 'WebUSB is unavailable.',
                   )}
                 </p>
-              )}
-              <div aria-live="polite">
-                {!board && jumpAttempt && !newDfuDetected &&
-                  (jumpAttempt.timedOut ? (
-                    <>
+              ) : method === 'caterina' ? (
+                <p>
+                  {t(
+                    'Load your ATmega32U4 HEX file first. After confirming the flash, reset the keyboard and select its bootloader port promptly. Caterina only stays active for a few seconds.',
+                  )}
+                </p>
+              ) : method === 'uf2' ? (
+                <p>
+                  {t(
+                    'Load a UF2 file for your exact board. After confirming, select the bootloader drive containing INFO_UF2.TXT. VIA cannot verify the board model or read back the firmware.',
+                  )}
+                </p>
+              ) : (
+                <>
+                  {!board &&
+                    !showJump &&
+                    !jumpAttempt &&
+                    !detectedDevices.size && (
                       <p>
                         {t(
-                          'VIA didn’t automatically detect a new DFU device. Click {{button}} to see if your keyboard’s bootloader appears in the browser’s device list.',
-                          {button: t(connectionLabel)},
+                          'Put the keyboard in DFU or BOOTSEL mode, then connect its bootloader.',
                         )}
                       </p>
+                    )}
+                  <div aria-live="polite">
+                    {!board &&
+                      jumpAttempt &&
+                      !newDfuDetected &&
+                      (jumpAttempt.timedOut ? (
+                        <>
+                          <p>
+                            {t(
+                              'Your browser can only automatically detect previously paired USB bootloaders. Click {{button}} to view and pair available devices.',
+                              {button: t(connectionLabel)},
+                            )}
+                          </p>
+                          <p>
+                            {t(
+                              'If the keyboard is missing, check that it entered bootloader mode. For a serial port or a mounted UF2 drive, select Caterina or UF2 drive under Update method.',
+                            )}
+                          </p>
+                        </>
+                      ) : (
+                        <p>
+                          {t(
+                            'Waiting for {{keyboard}} to enter bootloader mode…',
+                            {
+                              keyboard: jumpAttempt.keyboard,
+                            },
+                          )}
+                        </p>
+                      ))}
+                    {!board && detectedDevices.size > 0 && (
                       <p>
-                        {t(
-                          'If it isn’t listed, the keyboard may not have entered bootloader mode, or it may be unresponsive. Some bootloaders use USB mass storage. If a keyboard drive appears, drag and drop the firmware file for your board onto it.',
-                        )}
+                        {t('Bootloader detected · {{devices}}', {
+                          devices: [...detectedDevices.values()].join(', '),
+                        })}
                       </p>
-                    </>
-                  ) : (
-                    <p>
-                      {t('Waiting for {{keyboard}} to enter bootloader mode…', {
-                        keyboard: jumpAttempt.keyboard,
-                      })}
-                    </p>
-                  ))}
-                {!board && detectedDevices.size > 0 && (
-                  <p>
-                    {t('DFU detected · {{devices}}', {
-                      devices: [...detectedDevices.values()].join(', '),
-                    })}
-                  </p>
-                )}
-              </div>
-              <AccentButton
-                disabled={busy}
-                onClick={board ? disconnect : connect}
-              >
-                {t(connectionLabel)}
-              </AccentButton>
-              <small>
-                {board
-                  ? [
-                      board.profile.name,
-                      board.device.productName,
-                      hex(board.device.vendorId, 4) +
-                        ':' +
-                        hex(board.device.productId, 4),
-                      board.destination,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')
-                  : 'STM32 / APM32 / AT32 / GD32V · STM32duino · Kiibohd · WB32 · Atmel / LUFA / QMK DFU'}
-              </small>
-              {board && !busy && (
-                <small>
-                  {disconnectAction === 'exit'
-                    ? t('Exit DFU mode to switch VIA tabs.')
-                    : t('Disconnect the DFU device to switch VIA tabs.')}
-                </small>
+                    )}
+                  </div>
+                  <AccentButton
+                    disabled={busy}
+                    onClick={board ? disconnect : connect}
+                  >
+                    {t(connectionLabel)}
+                  </AccentButton>
+                  <small>
+                    {board
+                      ? [
+                          board.profile.name,
+                          board.device.productName,
+                          hex(board.device.vendorId, 4) +
+                            ':' +
+                            hex(board.device.productId, 4),
+                          board.destination,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
+                      : 'STM32 / APM32 / AT32 / GD32V · STM32duino · Kiibohd · WB32 · Atmel / LUFA / QMK DFU · RP2040 / RP2350 BOOTSEL'}
+                  </small>
+                  {board && !busy && (
+                    <small>
+                      {disconnectAction === 'exit'
+                        ? t(
+                            pi
+                              ? 'Exit BOOTSEL to switch VIA tabs.'
+                              : 'Exit DFU mode to switch VIA tabs.',
+                          )
+                        : t('Disconnect the DFU device to switch VIA tabs.')}
+                    </small>
+                  )}
+                </>
               )}
             </article>
-            {board && (
+            {target && available && (
               <article className="firmware-controls">
                 <ControlRow>
                   <Label htmlFor="firmware-load">{t('Firmware file')}</Label>
@@ -592,9 +715,7 @@ export function FirmwareUpdate({onNavigationLockChange}: Props) {
                     <AccentUploadButton
                       id="firmware-load"
                       disabled={busy}
-                      accept={
-                        board.profile.protocol === 'avr' ? '.hex' : '.bin'
-                      }
+                      accept={extension(target)}
                       onLoad={([file]) => choose(file)}
                     >
                       {t('Load')}
@@ -608,7 +729,7 @@ export function FirmwareUpdate({onNavigationLockChange}: Props) {
                     </SubLabel>
                   </IndentedControlRow>
                 )}
-                {board.canMassErase && (
+                {board?.canMassErase && (
                   <ControlRow>
                     <Label htmlFor="firmware-mass-erase">
                       {t('Full Chip Erase')}
@@ -623,7 +744,7 @@ export function FirmwareUpdate({onNavigationLockChange}: Props) {
                     </Detail>
                   </ControlRow>
                 )}
-                {board.canMassErase && massErase && (
+                {board?.canMassErase && massErase && (
                   <div className="erase-details">
                     <p>
                       {t(
@@ -675,7 +796,7 @@ export function FirmwareUpdate({onNavigationLockChange}: Props) {
             {percent !== undefined && (
               <progress aria-label={t(status)} value={percent} max={100} />
             )}
-            {operationKind === 'flash' && (
+            {operationKind === 'flash' && percent !== undefined && (
               <p className="flash-warning" role="alert">
                 <strong>
                   {t(
@@ -688,11 +809,18 @@ export function FirmwareUpdate({onNavigationLockChange}: Props) {
               {t(status)}
               {percent !== undefined && ' · ' + percent + '%'}
             </output>
-            {error && <output role="alert">{t(error)}</output>}
+            {error && (
+              <output role="alert">
+                {t(
+                  error.message,
+                  error instanceof FirmwareError ? error.values : {},
+                )}
+              </output>
+            )}
           </>
         )}
       </Content>
-      {confirmingFlash && board && image && !busy && (
+      {confirmingFlash && target && image && !busy && (
         <FirmwareWarningDialog
           flash
           onCancel={() => setConfirmingFlash(false)}

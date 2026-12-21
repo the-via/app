@@ -1,7 +1,14 @@
+import {FirmwareError} from './errors';
 import {flashBase, hex, type Sector} from './images';
 import {input, output, type UsbDevice} from './usb';
 
-export type Phase = 'Erasing' | 'Writing' | 'Verifying' | 'Restarting';
+export type Phase =
+  | 'Copying'
+  | 'Finalizing'
+  | 'Erasing'
+  | 'Writing'
+  | 'Verifying'
+  | 'Restarting';
 export type Progress = (phase: Phase, done: number, total: number) => void;
 
 export function verifyBytes(
@@ -11,7 +18,9 @@ export function verifyBytes(
 ) {
   for (let i = 0; i < expected.length; i++) {
     if (data.getUint8(i) !== expected[i])
-      throw new Error('Verification failed at 0x' + hex(address + i) + '.');
+      throw new FirmwareError('Verification failed at 0x{{address}}.', {
+        address: hex(address + i),
+      });
   }
 }
 
@@ -64,12 +73,13 @@ export class Dfu {
       const code = status.getUint8(0),
         state = status.getUint8(4);
       if (code && !(avrErase && code === 9 && state === 4))
-        throw new Error(
-          'DFU error 0x' + hex(code, 2) + ' (state ' + state + ').',
-        );
+        throw new FirmwareError('DFU error 0x{{code}} (state {{state}}).', {
+          code: hex(code, 2),
+          state,
+        });
       if (ready.includes(state)) return state;
       if (!pending.includes(state))
-        throw new Error('Unexpected DFU state ' + state + '.');
+        throw new FirmwareError('Unexpected DFU state {{state}}.', {state});
       const delay = Math.max(
         1,
         status.getUint8(1) + status.getUint16(2, true) * 256,
@@ -112,6 +122,7 @@ export async function flashStandard(
   progress: Progress,
 ) {
   let block = 0;
+  progress('Writing', 0, image.length);
   for (let offset = 0; offset < image.length; offset += dfu.transferSize) {
     const bytes = image.subarray(offset, offset + dfu.transferSize);
     await dfu.download(block++, bytes);
@@ -184,10 +195,9 @@ export async function massEraseDfuse(
       if (!offset) blank = data.getUint8(0);
       for (let i = 0; i < data.byteLength; i++) {
         if ((blank !== 255 && blank !== 0) || data.getUint8(i) !== blank) {
-          throw new Error(
-            'Erase verification failed at 0x' +
-              hex(flashBase + offset + i) +
-              '.',
+          throw new FirmwareError(
+            'Erase verification failed at 0x{{address}}.',
+            {address: hex(flashBase + offset + i)},
           );
         }
       }
@@ -208,6 +218,7 @@ export async function flashDfuse(
     (sector) => sector.address < flashBase + image.length,
   );
   if (!alreadyErased) await eraseSectors(dfu, affected, progress);
+  progress('Writing', 0, image.length);
   for (let offset = 0; offset < image.length; offset += dfu.transferSize) {
     const bytes = image.subarray(offset, offset + dfu.transferSize);
     await dfuseCommand(dfu, 0x21, flashBase + offset);
@@ -310,6 +321,7 @@ export function openAvr(dfu: Dfu, capacity: number, eepromSize: number) {
       alreadyErased = false,
     ) => {
       if (!alreadyErased) await eraseFlash(progress);
+      progress('Writing', 0, image.length);
       await transfer('Writing', image, false, progress);
       await transfer('Verifying', image, false, progress);
       progress('Restarting', 0, 1);

@@ -1,3 +1,4 @@
+import {FirmwareError} from './errors';
 import {flashBase, hex} from './images';
 import {input, output, type UsbDevice} from './usb';
 import {verifyBytes, type Progress} from './dfu';
@@ -9,7 +10,9 @@ export async function openWb32(device: UsbDevice) {
     const reply = input(await device.transferIn(1, 1024));
     if (reply.byteLength < 2) throw new Error('Incomplete WB32 reply.');
     if (reply.getUint8(1))
-      throw new Error('WB32 error 0x' + hex(reply.getUint8(1), 2) + '.');
+      throw new FirmwareError('WB32 error 0x{{code}}.', {
+        code: hex(reply.getUint8(1), 2),
+      });
     if (reply.byteLength !== length)
       throw new Error('Invalid WB32 reply length.');
     return reply;
@@ -64,6 +67,7 @@ export async function openWb32(device: UsbDevice) {
       progress: Progress,
       alreadyErased = false,
     ) => {
+      progress('Writing', 0, image.length);
       for (let offset = 0; offset < image.length; offset += 256) {
         const address = flashBase + offset;
         const bytes = image.subarray(offset, offset + 256);
