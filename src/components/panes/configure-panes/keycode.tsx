@@ -1,4 +1,11 @@
-import {FC, useState, useEffect, useMemo} from 'react';
+import {
+  CSSProperties,
+  FC,
+  KeyboardEvent,
+  useState,
+  useEffect,
+  useMemo,
+} from 'react';
 import styled from 'styled-components';
 import {Button} from '../../inputs/button';
 import {KeycodeModal} from '../../inputs/custom-keycode-modal';
@@ -45,13 +52,21 @@ import {
 } from 'src/store/settingsSlice';
 import {keymapExtras} from 'src/utils/keymap-extras';
 import {getNextKey} from 'src/utils/keyboard-rendering';
+import {BASIC_LAYOUT} from 'src/utils/keycode-layouts';
+import {KeycodeLayoutView} from './keycode-layout-view';
+import {
+  SearchEntry,
+  getSynonyms,
+  looksLikeExpression,
+  searchKeycodes,
+} from 'src/utils/keycode-search';
 import {useTranslation} from 'react-i18next';
 const KeycodeList = styled.div`
   display: grid;
-  grid-template-columns: repeat(auto-fill, 64px);
-  grid-auto-rows: 64px;
+  grid-template-columns: repeat(auto-fill, 56px);
+  grid-auto-rows: 56px;
   justify-content: center;
-  grid-gap: 10px;
+  grid-gap: 8px;
 `;
 
 const MenuContainer = styled.div`
@@ -59,11 +74,11 @@ const MenuContainer = styled.div`
 `;
 
 const Keycode = styled(Button)<{disabled: boolean}>`
-  width: 50px;
-  height: 50px;
-  line-height: 18px;
+  width: 44px;
+  height: 44px;
+  line-height: 16px;
   border-radius: 64px;
-  font-size: 14px;
+  font-size: 13px;
   border: 4px solid var(--border_color_icon);
   background: var(--bg_control);
   color: var(--color_label-highlighted);
@@ -84,16 +99,48 @@ const KeycodeContent = styled.div`
 `;
 
 const CustomKeycode = styled(Button)`
-  width: 50px;
-  height: 50px;
-  line-height: 18px;
+  width: 44px;
+  height: 44px;
+  line-height: 16px;
   border-radius: 10px;
-  font-size: 14px;
+  font-size: 13px;
   border: 4px solid var(--border_color_icon);
   background: var(--color_accent);
   border-color: var(--color_inside_accent);
   color: var(--color_inside_accent);
   margin: 0;
+`;
+
+const SearchBar = styled.div`
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 12px 0;
+`;
+
+const SearchInput = styled.input`
+  width: min(220px, 100%);
+  box-sizing: border-box;
+  padding: 4px 8px;
+  font-family: inherit;
+  font-weight: inherit;
+  font-size: 14px;
+  color: var(--color_label-highlighted);
+  background: var(--bg_control);
+  border: 1px solid var(--border_color_icon);
+  border-radius: 6px;
+  outline: none;
+  &:focus {
+    border-color: var(--color_accent);
+  }
+  &::placeholder {
+    color: var(--color_label);
+  }
+`;
+
+const NoResults = styled.div`
+  padding: 12px;
+  text-align: center;
+  color: var(--color_label);
 `;
 
 const KeycodeContainer = styled.div`
@@ -185,6 +232,7 @@ export const KeycodePane: FC = () => {
     KeycodeCategories[0].id,
   );
   const [mouseOverDesc, setMouseOverDesc] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
   const [showKeyTextInputModal, setShowKeyTextInputModal] = useState(false);
 
   const getEnabledMenus = (): IKeycodeMenu[] => {
@@ -238,8 +286,11 @@ export const KeycodePane: FC = () => {
       <MenuContainer>
         {getEnabledMenus().map(({id, label}) => (
           <SubmenuRow
-            $selected={id === selectedCategory}
-            onClick={() => setSelectedCategory(id)}
+            $selected={!searchQuery.trim() && id === selectedCategory}
+            onClick={() => {
+              setSelectedCategory(id);
+              setSearchQuery('');
+            }}
             key={id}
           >
             {t(label)}
@@ -294,17 +345,47 @@ export const KeycodePane: FC = () => {
     }
   };
 
-  const renderKeycode = (keycode: IKeycode, index: number) => {
+  const renderKeycode = (
+    keycode: IKeycode,
+    index: number,
+    board?: {style: CSSProperties; unit: number; width: number},
+  ) => {
     const {code} = keycode;
     const lutEntry = keycodeLUT && code ? keycodeLUT[code] : undefined;
-    const name = lutEntry ? lutEntry.name : keycode.name;
+    const useShortName =
+      board !== undefined &&
+      board.width < 1.5 &&
+      keycode.shortName !== undefined &&
+      !keycode.name.includes('\n') &&
+      keycode.name.length > 5;
+    const name = lutEntry
+      ? lutEntry.name
+      : useShortName
+        ? keycode.shortName!
+        : keycode.name;
     const title = lutEntry?.title ?? keycode.title;
     return (
       <Keycode
         key={code}
+        style={
+          board && {
+            ...board.style,
+            fontSize: Math.round(Math.min(13, Math.max(10, board.unit * 0.26))),
+            lineHeight: 1.15,
+            borderWidth: board.unit < 48 ? 3 : 4,
+          }
+        }
         disabled={!keycodeInMaster(code, basicKeyToByte) && code != 'text'}
         onClick={() => handleClick(code, index)}
-        onMouseOver={() => setMouseOverDesc(title ? `${code}: ${title}` : code)}
+        onMouseOver={() => {
+          const synonyms = getSynonyms({...keycode, name, title});
+          setMouseOverDesc(
+            (title ? `${code}: ${title}` : code) +
+              (synonyms.length
+                ? ` · ${t('also')}: ${synonyms.join(', ')}`
+                : ''),
+          );
+        }}
         onMouseOut={() => setMouseOverDesc(null)}
       >
         <KeycodeContent>{name}</KeycodeContent>
@@ -333,6 +414,23 @@ export const KeycodePane: FC = () => {
       renderKeycode(keycode, i),
     );
     switch (selectedCategory) {
+      case 'basic': {
+        const keycodesByCode = new Map(
+          keycodes.map((keycode) => [keycode.code, keycode]),
+        );
+        return (
+          <KeycodeLayoutView
+            layout={BASIC_LAYOUT}
+            fallback={<KeycodeList>{keycodeListItems}</KeycodeList>}
+            renderKey={(key, {style, unit}) => {
+              const keycode = keycodesByCode.get(key.code);
+              return keycode
+                ? renderKeycode(keycode, 0, {style, unit, width: key.w ?? 1})
+                : null;
+            }}
+          />
+        );
+      }
       case 'macro': {
         return !macros.isFeatureSupported ? (
           renderMacroError()
@@ -376,6 +474,79 @@ export const KeycodePane: FC = () => {
     }
   };
 
+  const getSearchExtra = (code: string) => {
+    const parts: string[] = [];
+    const lutEntry = keycodeLUT?.[code];
+    if (lutEntry) parts.push(lutEntry.name, lutEntry.title ?? '');
+    if (keycodeInMaster(code, basicKeyToByte)) {
+      try {
+        const value = getByteForCode(code, basicKeyToByte);
+        parts.push(`0x${value.toString(16).padStart(4, '0')}`);
+      } catch {}
+    }
+    return parts.join(' ');
+  };
+
+  const getSearchEntries = (): SearchEntry[] =>
+    getEnabledMenus().flatMap(({id, label, keycodes}) => {
+      if (id === 'macro' && !macros.isFeatureSupported) return [];
+      const menuKeycodes: IKeycode[] =
+        id === 'custom'
+          ? (selectedDefinition.customKeycodes ?? []).map((keycode, idx) => ({
+              ...keycode,
+              title: keycode.title && t(keycode.title),
+              code: `CUSTOM(${idx})`,
+            }))
+          : keycodes;
+      return menuKeycodes.map((keycode) => ({
+        keycode,
+        category: t(label),
+        extra: getSearchExtra(keycode.code),
+      }));
+    });
+
+  const getSearchResults = (): IKeycode[] => {
+    const query = searchQuery.trim();
+    const results = searchKeycodes(query, getSearchEntries(), (code) =>
+      keycodeInMaster(code, basicKeyToByte),
+    ).map(({keycode}) => keycode);
+    const expression = query.toUpperCase().replace(/\s+/g, '');
+    if (
+      looksLikeExpression(query) &&
+      keycodeInMaster(expression, basicKeyToByte) &&
+      !results.some(({code}) => code.toUpperCase() === expression)
+    ) {
+      return [{name: expression, code: expression}, ...results];
+    }
+    return results;
+  };
+
+  const renderSearchResults = () => {
+    const results = getSearchResults();
+    return (
+      <>
+        {!results.length && <NoResults>{t('No matching keycodes')}</NoResults>}
+        <KeycodeList>
+          {results
+            .map((keycode, i) => renderKeycode(keycode, i))
+            .concat(renderCustomKeycode())}
+        </KeycodeList>
+      </>
+    );
+  };
+
+  const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter' && searchQuery.trim()) {
+      event.preventDefault();
+      const first = getSearchResults().find(({code}) =>
+        keycodeInMaster(code, basicKeyToByte),
+      );
+      if (first) handleClick(first.code, 0);
+    } else if (event.key === 'Escape') {
+      setSearchQuery('');
+    }
+  };
+
   const selectedCategoryKeycodes = KeycodeCategories.find(
     ({id}) => id === selectedCategory,
   )?.keycodes as IKeycode[];
@@ -384,8 +555,23 @@ export const KeycodePane: FC = () => {
     <>
       <SubmenuOverflowCell>{renderCategories()}</SubmenuOverflowCell>
       <OverflowCell>
+        <SearchBar>
+          <SearchInput
+            type="search"
+            value={searchQuery}
+            placeholder={t('Search keycodes')}
+            aria-label={t('Search keycodes')}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            onKeyDown={handleSearchKeyDown}
+          />
+        </SearchBar>
         <KeycodeContainer>
-          {renderSelectedCategory(selectedCategoryKeycodes, selectedCategory)}
+          {searchQuery.trim()
+            ? renderSearchResults()
+            : renderSelectedCategory(
+                selectedCategoryKeycodes,
+                selectedCategory,
+              )}
         </KeycodeContainer>
         <KeycodeDesc>{mouseOverDesc}</KeycodeDesc>
         {showKeyTextInputModal && renderKeyInputModal()}

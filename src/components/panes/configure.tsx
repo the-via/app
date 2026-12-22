@@ -55,9 +55,10 @@ const ConfigureRow = styled(Row)`
 const MenuName = styled.span`
   flex: none;
   width: clamp(6em, 17vw, 9em);
+  min-width: min-content;
   margin-left: 6px;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
   font-weight: 400;
 `;
 

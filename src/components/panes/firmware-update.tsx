@@ -76,6 +76,9 @@ const Content = styled.section`
   .bootloader-jump {
     padding-bottom: 16px;
   }
+  ${ControlRow} + div[aria-live]:empty + button {
+    margin-top: 20px;
+  }
   .keyboard-selector + article,
   button.flash-action,
   output:not(:empty) {

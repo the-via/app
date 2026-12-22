@@ -1,29 +1,39 @@
 import v12BasicKeyToByte from './v12';
+import {legacyAliases, qmkKeycodes, qmkMidiKeycodes} from './qmk-keycodes';
 
-const {
-  RGB_TOG: _RGB_TOG,
-  RGB_MOD: _RGB_MOD,
-  RGB_RMOD: _RGB_RMOD,
-  RGB_HUI: _RGB_HUI,
-  RGB_HUD: _RGB_HUD,
-  RGB_SAI: _RGB_SAI,
-  RGB_SAD: _RGB_SAD,
-  RGB_VAI: _RGB_VAI,
-  RGB_VAD: _RGB_VAD,
-  RGB_SPI: _RGB_SPI,
-  RGB_SPD: _RGB_SPD,
-  RGB_M_P: _RGB_M_P,
-  RGB_M_B: _RGB_M_B,
-  RGB_M_R: _RGB_M_R,
-  RGB_M_SW: _RGB_M_SW,
-  RGB_M_SN: _RGB_M_SN,
-  RGB_M_K: _RGB_M_K,
-  RGB_M_X: _RGB_M_X,
-  RGB_M_G: _RGB_M_G,
-  RGB_MODE_RGBTEST: _RGB_MODE_RGBTEST,
-  ...modernBasicKeyToByte
-} = v12BasicKeyToByte;
+// Replaced below: RGB_* (by UG_*/RM_*), old MIDI values, OUT_AUTO/OUT_USB.
+const removed = new Set([
+  'RGB_TOG',
+  'RGB_MOD',
+  'RGB_RMOD',
+  'RGB_HUI',
+  'RGB_HUD',
+  'RGB_SAI',
+  'RGB_SAD',
+  'RGB_VAI',
+  'RGB_VAD',
+  'RGB_SPI',
+  'RGB_SPD',
+  'RGB_M_P',
+  'RGB_M_B',
+  'RGB_M_R',
+  'RGB_M_SW',
+  'RGB_M_SN',
+  'RGB_M_K',
+  'RGB_M_X',
+  'RGB_M_G',
+  'RGB_MODE_RGBTEST',
+  'OUT_AUTO',
+  'OUT_USB',
+]);
 
+const modernBasicKeyToByte = Object.fromEntries(
+  Object.entries(v12BasicKeyToByte).filter(
+    ([name]) => !removed.has(name) && !name.startsWith('MI_'),
+  ),
+);
+
+// Current names before legacy aliases: the first name for a value is shown.
 export default {
   ...modernBasicKeyToByte,
   UG_TOGG: 0x7820,
@@ -48,4 +58,7 @@ export default {
   RM_VALD: 0x784a,
   RM_SPDU: 0x784b,
   RM_SPDD: 0x784c,
-};
+  ...qmkKeycodes,
+  ...qmkMidiKeycodes,
+  ...legacyAliases,
+} as Record<string, number>;
