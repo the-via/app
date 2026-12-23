@@ -14,12 +14,14 @@ import {
   getBasicKeyToByte,
   getSelectedDefinition,
 } from 'src/store/definitionsSlice';
+import {getSelectedConnectedDevice} from 'src/store/devicesSlice';
 import {
   ModalBackground,
   ModalContainer,
   PromptText,
   RowDiv,
 } from './dialog-base';
+import {useTranslation} from 'react-i18next';
 
 const AutocompleteContainer = styled.ul`
   position: fixed;
@@ -132,13 +134,15 @@ const getInputItems = (arr: IKeycode[]) =>
 
 // Connect component with redux here:
 export const KeycodeModal: React.FC<KeycodeModalProps> = (props) => {
+  const {t} = useTranslation();
   const selectedDefinition = useAppSelector(getSelectedDefinition);
+  const selectedDevice = useAppSelector(getSelectedConnectedDevice);
   const {basicKeyToByte, byteToKey} = useAppSelector(getBasicKeyToByte);
-  if (!selectedDefinition) {
+  if (!selectedDefinition || !selectedDevice) {
     return null;
   }
   const supportedInputItems = getInputItems(
-    getKeycodesForKeyboard(selectedDefinition),
+    getKeycodesForKeyboard(selectedDefinition, selectedDevice.protocol),
   );
   const [inputItems, setInputItems] = useState(supportedInputItems);
   const defaultInput = anyKeycodeToString(
@@ -176,14 +180,14 @@ export const KeycodeModal: React.FC<KeycodeModalProps> = (props) => {
     <ModalBackground>
       <ModalContainer>
         <PromptText>
-          Please enter your desired QMK keycode or hex code:
+          {t('Please enter your desired QMK keycode or hex code:')}
         </PromptText>
         <div>
           <div>
             <TextInput
               {...getInputProps()}
               type="text"
-              placeholder={defaultInput || 'KC_NO, 0xFF, etc.'}
+              placeholder={defaultInput || 'KC_NO, 0xFF, …'}
             />
           </div>
           <AutocompleteContainer
@@ -208,7 +212,7 @@ export const KeycodeModal: React.FC<KeycodeModalProps> = (props) => {
           </AutocompleteContainer>
         </div>
         <RowDiv>
-          <AccentButton onClick={props.onExit}>Cancel</AccentButton>
+          <AccentButton onClick={props.onExit}>{t('Cancel')}</AccentButton>
           <PrimaryAccentButton
             disabled={!isValid}
             onClick={() => {
@@ -217,7 +221,7 @@ export const KeycodeModal: React.FC<KeycodeModalProps> = (props) => {
               );
             }}
           >
-            Confirm
+            {t('Confirm')}
           </PrimaryAccentButton>
         </RowDiv>
       </ModalContainer>

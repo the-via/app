@@ -23,6 +23,7 @@ import * as RotaryEncoder from './configure-panes/custom/satisfaction75';
 import {makeCustomMenus} from './configure-panes/custom/menu-generator';
 import {LayerControl} from './configure-panes/layer-control';
 import {Badge} from './configure-panes/badge';
+import {HostKeyboardLayoutBadge} from './configure-panes/host-keyboard-layout-badge';
 import {AccentButtonLarge} from '../inputs/accent-button';
 import {useAppSelector} from 'src/store/hooks';
 import {getSelectedDefinition} from 'src/store/definitionsSlice';
@@ -39,11 +40,45 @@ import {getIsMacroFeatureSupported} from 'src/store/macrosSlice';
 import {getConnectedDevices, getSupportedIds} from 'src/store/devicesSlice';
 import {isElectron} from 'src/utils/running-context';
 import {useAppDispatch} from 'src/store/hooks';
-import {MenuTooltip} from '../inputs/tooltip';
 import {getRenderMode, getSelectedTheme} from 'src/store/settingsSlice';
+import {useTranslation} from 'react-i18next';
 
 const MenuContainer = styled.div`
   padding: 15px 10px 20px 10px;
+`;
+
+const ConfigureRow = styled(Row)`
+  display: flex;
+  align-items: center;
+`;
+
+const MenuName = styled.span`
+  flex: none;
+  width: clamp(6em, 17vw, 9em);
+  min-width: min-content;
+  margin-left: 6px;
+  white-space: normal;
+  overflow-wrap: normal;
+  font-weight: 400;
+`;
+
+const BadgeRow = styled.div`
+  position: absolute;
+  top: 0;
+  right: 15px;
+
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+
+  /*
+   * Constant distance between the host-layout selector
+   * and the connected keyboard name.
+   */
+  gap: 10px;
+
+  pointer-events: none;
+  white-space: nowrap;
 `;
 
 const Rows = [
@@ -55,12 +90,14 @@ const Rows = [
   RotaryEncoder,
   ...makeCustomMenus([]),
 ];
+
 function getCustomPanes(customFeatures: CustomFeaturesV2[]) {
   if (
     customFeatures.find((feature) => feature === CustomFeaturesV2.RotaryEncoder)
   ) {
     return [RotaryEncoder];
   }
+
   return [];
 }
 
@@ -97,6 +134,7 @@ const filterInferredRows = (
 ): typeof Rows => {
   const {layouts} = selectedDefinition;
   let removeList: typeof Rows = [];
+
   // LAYOUTS IS INFERRED, filter out if doesn't exist
   if (
     !(layouts.optionKeys && Object.entries(layouts.optionKeys).length !== 0)
@@ -111,9 +149,11 @@ const filterInferredRows = (
   if (!showMacros) {
     removeList = [...removeList, Macros];
   }
+
   let filteredRows = rows.filter(
     (row) => !removeList.includes(row),
   ) as typeof Rows;
+
   return filteredRows;
 };
 
@@ -123,16 +163,20 @@ const getRowsForKeyboardV2 = (
   numberOfLayers: number,
 ): typeof Rows => {
   let rows: typeof Rows = [Keycode, Layouts, Macros, SaveLoad];
+
   if (isVIADefinitionV2(selectedDefinition)) {
     const {lighting, customFeatures} = selectedDefinition;
     const {supportedLightingValues} = getLightingDefinition(lighting);
+
     if (supportedLightingValues.length !== 0) {
       rows = [...rows, Lighting];
     }
+
     if (customFeatures) {
       rows = [...rows, ...getCustomPanes(customFeatures)];
     }
   }
+
   return filterInferredRows(
     selectedDefinition,
     showMacros,
@@ -145,6 +189,7 @@ const Loader: React.FC<{
   loadProgress: number;
   selectedDefinition: VIADefinitionV2 | VIADefinitionV3 | null;
 }> = (props) => {
+  const {t} = useTranslation();
   const {loadProgress, selectedDefinition} = props;
   const dispatch = useAppDispatch();
   const theme = useAppSelector(getSelectedTheme);
@@ -162,14 +207,21 @@ const Loader: React.FC<{
         setShowButton(true);
       }
     }, 3000);
+
     return () => clearTimeout(timeout);
   }, [selectedDefinition]);
+
   return (
     <LoaderPane>
       {<ChippyLoader theme={theme} progress={loadProgress || null} />}
+
       {(showButton || noConnectedDevices) && !noSupportedIds && !isElectron ? (
-        <AccentButtonLarge onClick={() => dispatch(reloadConnectedDevices())}>
-          Authorize device
+        <AccentButtonLarge
+          onClick={() =>
+            dispatch(reloadConnectedDevices({requestAuthorization: true}))
+          }
+        >
+          {t('Authorize device')}
           <FontAwesomeIcon style={{marginLeft: '10px'}} icon={faPlus} />
         </AccentButtonLarge>
       ) : (
@@ -198,6 +250,7 @@ export const ConfigurePane = () => {
   const renderMode = useAppSelector(getRenderMode);
 
   const showLoader = !selectedDefinition || loadProgress !== 1;
+
   return showLoader ? (
     renderMode === '2D' ? (
       <Loader
@@ -213,6 +266,7 @@ export const ConfigurePane = () => {
 };
 
 const ConfigureGrid = () => {
+  const {t} = useTranslation();
   const dispatch = useDispatch();
 
   const [selectedRow, setRow] = useState(0);
@@ -245,24 +299,29 @@ const ConfigureGrid = () => {
       >
         <div style={{pointerEvents: 'all'}}>
           <LayerControl />
-          <Badge />
+
+          <BadgeRow>
+            <HostKeyboardLayoutBadge />
+            <Badge />
+          </BadgeRow>
         </div>
       </ConfigureFlexCell>
+
       <Grid style={{pointerEvents: 'none'}}>
         <MenuCell style={{pointerEvents: 'all'}}>
           <MenuContainer>
-            {(KeyboardRows || []).map(
-              ({Icon, Title}: {Icon: any; Title: string}, idx: number) => (
-                <Row
+            {KeyboardRows.map(
+              ({Icon, Title}: {Icon: any; Title: string}, idx) => (
+                <ConfigureRow
                   key={idx}
-                  onClick={(_) => setRow(idx)}
+                  onClick={() => setRow(idx)}
                   $selected={selectedRow === idx}
                 >
                   <IconContainer>
                     <Icon />
-                    <MenuTooltip>{Title}</MenuTooltip>
                   </IconContainer>
-                </Row>
+                  <MenuName>{t(Title)}</MenuName>
+                </ConfigureRow>
               ),
             )}
           </MenuContainer>

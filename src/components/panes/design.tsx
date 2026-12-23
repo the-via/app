@@ -16,10 +16,12 @@ import {
   isVIADefinitionV3,
   isKeyboardDefinitionV3,
   DefinitionVersionMap,
+  BuiltInKeycodeModule,
   VIADefinitionV2,
   VIADefinitionV3,
 } from '@the-via/reader';
 import type {DefinitionVersion} from '@the-via/reader';
+import {resolveDefinitionName} from 'src/utils/definition-name';
 import {
   ControlRow,
   Label,
@@ -58,7 +60,11 @@ import {formatNumberAsHex} from 'src/utils/format';
 import {
   getDesignDefinitionVersion,
   updateDesignDefinitionVersion,
+  setShowDesignTab,
+  setShowDesignTabConfirmationNotice,
 } from 'src/store/settingsSlice';
+import {useTranslation} from 'react-i18next';
+import {useLocation} from 'wouter';
 
 let designWarningSeen = Number(localStorage.getItem('designWarningSeen') || 0);
 let hideDesignWarning =
@@ -66,6 +72,12 @@ let hideDesignWarning =
 
 const DesignErrorMessage = styled(ErrorMessage)`
   margin: 0;
+  font-style: italic;
+`;
+
+const DesignWarningMessage = styled(ErrorMessage)`
+  margin: 0;
+  color: var(--color_warning, gold);
   font-style: italic;
 `;
 
@@ -130,6 +142,79 @@ const isVIADefinition = (
   return isVIADefinitionV2(definition) || isVIADefinitionV3(definition);
 };
 
+const formatDefinitionError = (
+  fileName: string,
+  error: {
+    instancePath?: string;
+    dataPath?: string;
+    schemaPath?: string;
+    keyword?: string;
+    message?: string;
+  },
+) => {
+  if (error.keyword === 'not' && error.schemaPath === '#/allOf/0/not') {
+    return `${fileName} keycodes: qmk_lighting cannot be combined with explicit QMK lighting keycode modules`;
+  }
+
+  const path = error.instancePath || error.dataPath;
+  return `${fileName} ${path ? path + ': ' : 'Object: '}${error.message}`;
+};
+
+const STANDARD_LIGHTING_MENU_IDS = [
+  'qmk_rgblight',
+  'qmk_backlight_rgblight',
+  'qmk_rgb_matrix',
+  'qmk_backlight',
+];
+
+const getDefinitionWarnings = (
+  definition: VIADefinitionV2 | VIADefinitionV3,
+) => {
+  if ('lighting' in definition) {
+    return [];
+  }
+
+  const modules = definition.keycodes ?? [];
+  const menuIds = definition.menus.filter(
+    (menu): menu is string => typeof menu === 'string',
+  );
+  const warnings: string[] = [];
+
+  if (
+    modules.includes(BuiltInKeycodeModule.QMKLighting) &&
+    !menuIds.some((menuId) => STANDARD_LIGHTING_MENU_IDS.includes(menuId))
+  ) {
+    warnings.push(
+      'This definition uses qmk_lighting, but its lighting subsystem cannot be determined from standardized menus. On VIA protocol 13, both UG_* and RM_* keycodes will be shown. Consider using an explicit QMK lighting keycode module.',
+    );
+  }
+
+  const hasBacklightRGBLightModule = modules.includes(
+    BuiltInKeycodeModule.QMKBacklightRGBLightKeycodes,
+  );
+  const hasRGBLightModule =
+    hasBacklightRGBLightModule ||
+    modules.includes(BuiltInKeycodeModule.QMKRGBLightKeycodes);
+  const hasRGBMatrixModule = modules.includes(
+    BuiltInKeycodeModule.QMKRGBMatrixKeycodes,
+  );
+  const hasRGBLightMenu =
+    menuIds.includes('qmk_rgblight') ||
+    menuIds.includes('qmk_backlight_rgblight');
+  const hasRGBMatrixMenu = menuIds.includes('qmk_rgb_matrix');
+  const hasSubsystemMismatch =
+    (hasRGBLightMenu && hasRGBMatrixModule && !hasRGBLightModule) ||
+    (hasRGBMatrixMenu && hasRGBLightModule && !hasRGBMatrixModule);
+
+  if (hasSubsystemMismatch) {
+    warnings.push(
+      'The selected QMK lighting keycode module does not match the standardized lighting menu. Verify whether this keyboard uses RGBLight or RGB Matrix.',
+    );
+  }
+
+  return warnings;
+};
+
 // TODO: move this inside function component and then use the closured dispatch?
 function importDefinitions(
   files: File[],
@@ -158,8 +243,8 @@ function importDefinitions(
                   ? res
                   : keyboardDefinitionV2ToVIADefinitionV2(res)
                 : isVIADefinitionV3(res)
-                ? res
-                : keyboardDefinitionV3ToVIADefinitionV3(res);
+                  ? res
+                  : keyboardDefinitionV3ToVIADefinitionV3(res);
             return definition;
           } else {
             errors = (
@@ -170,12 +255,7 @@ function importDefinitions(
                 : isKeyboardDefinitionV3.errors ||
                   isVIADefinitionV3.errors ||
                   []
-            ).map(
-              (e) =>
-                `${fileName} ${e.dataPath ? e.dataPath + ': ' : 'Object: '}${
-                  e.message
-                }`,
-            );
+            ).map((e) => formatDefinitionError(fileName, e));
           }
         } catch (err: any) {
           if (err.name) {
@@ -226,7 +306,9 @@ function onDrop(
 }
 
 export const DesignTab: FC = () => {
+  const {t} = useTranslation();
   const dispatch = useDispatch();
+  const [, setLocation] = useLocation();
   const localDefinitions = Object.values(useAppSelector(getCustomDefinitions));
   const definitionVersion = useAppSelector(getDesignDefinitionVersion);
   const selectedDefinitionIndex = useAppSelector(getSelectedDefinitionIndex);
@@ -241,7 +323,7 @@ export const DesignTab: FC = () => {
   );
 
   const options = versionDefinitions.map((definitionMap, index) => ({
-    label: definitionMap[definitionVersion].name,
+    label: resolveDefinitionName(definitionMap[definitionVersion].name),
     value: index.toString(),
   }));
 
@@ -249,6 +331,10 @@ export const DesignTab: FC = () => {
   const definition =
     versionDefinitions[selectedDefinitionIndex] &&
     versionDefinitions[selectedDefinitionIndex][definitionVersion];
+  const definitionWarnings = useMemo(
+    () => (definition ? getDefinitionWarnings(definition) : []),
+    [definition],
+  );
   const uploadButton = useRef<HTMLInputElement>();
   return (
     <DesignPane
@@ -261,16 +347,21 @@ export const DesignTab: FC = () => {
     >
       <MessageDialog
         isOpen={!hideDesignWarning}
-        onClose={() => {
+        onConfirm={() => {
           sessionStorage.setItem('hideDesignWarning', '1');
           hideDesignWarning = '1';
           designWarningSeen = designWarningSeen + 1;
           localStorage.setItem('designWarningSeen', `${designWarningSeen}`);
         }}
+        onCancel={() => {
+          dispatch(setShowDesignTab(false));
+          dispatch(setShowDesignTabConfirmationNotice(true));
+          setLocation('/settings');
+        }}
       >
-        This feature is intended for development purposes. If your keyboard is
-        not recognized automatically by VIA, please contact your keyboard's
-        manufacturer or vendor.
+        {t(
+          "Use the Design tab to sideload a keyboard definition JSON file provided by your keyboard's manufacturer or vendor.\n\nThis feature is intended for development and troubleshooting.",
+        )}
       </MessageDialog>
       <SinglePaneFlexCell ref={flexRef}>
         {!definition && (
@@ -298,7 +389,7 @@ export const DesignTab: FC = () => {
             <Row $selected={true}>
               <IconContainer>
                 <FontAwesomeIcon icon={faBook} />
-                <MenuTooltip>Add Definition</MenuTooltip>
+                <MenuTooltip>{t('Add Definition')}</MenuTooltip>
               </IconContainer>
             </Row>
           </MenuContainer>
@@ -306,7 +397,7 @@ export const DesignTab: FC = () => {
         <SpanOverflowCell>
           <Container>
             <ControlRow>
-              <Label>Load Draft Definition</Label>
+              <Label>{t('Load Draft Definition')}</Label>
               <Detail>
                 <AccentUploadButton
                   multiple
@@ -320,12 +411,12 @@ export const DesignTab: FC = () => {
                     );
                   }}
                 >
-                  Load
+                  {t('Load')}
                 </AccentUploadButton>
               </Detail>
             </ControlRow>
             <ControlRow>
-              <Label>Use V2 definitions (deprecated)</Label>
+              <Label>{t('Use V2 definitions (deprecated)')}</Label>
               <Detail>
                 <AccentSlider
                   isChecked={definitionVersion === 'v2'}
@@ -338,7 +429,7 @@ export const DesignTab: FC = () => {
             {definition && (
               <>
                 <ControlRow>
-                  <Label>Shown Keyboard Definition</Label>
+                  <Label>{t('Shown Keyboard Definition')}</Label>
                   <Detail>
                     <AccentSelect
                       onChange={(option: any) => {
@@ -369,7 +460,7 @@ export const DesignTab: FC = () => {
             )}
             {definition && (
               <ControlRow>
-                <Label>Show Matrix</Label>
+                <Label>{t('Show Matrix')}</Label>
                 <Detail>
                   <AccentSlider
                     isChecked={showMatrix}
@@ -381,14 +472,19 @@ export const DesignTab: FC = () => {
               </ControlRow>
             )}
             {errors.map((error: string) => (
-              <IndentedControlRow>
+              <IndentedControlRow key={error}>
                 <DesignErrorMessage>{error}</DesignErrorMessage>
               </IndentedControlRow>
             ))}
+            {definitionWarnings.map((warning) => (
+              <IndentedControlRow key={warning}>
+                <DesignWarningMessage>{t(warning)}</DesignWarningMessage>
+              </IndentedControlRow>
+            ))}
             <ControlRow>
-              <Label>Draft Definitions</Label>
+              <Label>{t('Draft Definitions')}</Label>
               <Detail>
-                {Object.values(versionDefinitions).length} Definitions
+                {Object.values(versionDefinitions).length} {t('Definitions')}
               </Detail>
             </ControlRow>
             {versionDefinitions.map((definition) => {
@@ -396,7 +492,9 @@ export const DesignTab: FC = () => {
                 <IndentedControlRow
                   key={`${definitionVersion}-${definition[definitionVersion].vendorProductId}`}
                 >
-                  <SubLabel>{definition[definitionVersion].name}</SubLabel>
+                  <SubLabel>
+                    {resolveDefinitionName(definition[definitionVersion].name)}
+                  </SubLabel>
                   <Detail>
                     {formatNumberAsHex(
                       definition[definitionVersion].vendorProductId,

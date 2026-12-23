@@ -126,7 +126,7 @@ export class KeycodeTextInput extends React.Component<Props, State> {
         placeholder={
           this.props.defaultValue
             ? this.state.defaultValueAsString
-            : 'KC_NO, 0xFF, etc.'
+            : 'KC_NO, 0xFF, …'
         }
         value={currentValue}
         onChange={this.handleChange}

@@ -9,6 +9,8 @@ import menusReducer from './menusSlice';
 import designReducer from './designSlice';
 import errorsReducer from './errorsSlice';
 import {errorsListenerMiddleware} from './errorsListener';
+import firmwareReducer from './firmwareSlice';
+import definitionNameReducer from './definitionNameSlice';
 
 export const store = configureStore({
   reducer: {
@@ -21,6 +23,8 @@ export const store = configureStore({
     menus: menusReducer,
     design: designReducer,
     errors: errorsReducer,
+    firmware: firmwareReducer,
+    definitionName: definitionNameReducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware().prepend(errorsListenerMiddleware.middleware),
