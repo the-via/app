@@ -1,6 +1,5 @@
 import {createSelector, createSlice, PayloadAction} from '@reduxjs/toolkit';
 import {
-  commonMenus,
   isVIADefinitionV2,
   isVIADefinitionV3,
   isVIAMenu,
@@ -30,6 +29,7 @@ import {
   encodeRangeValue,
   resolveRangeChange,
 } from 'src/utils/range-constraints';
+import {getCommonMenu} from 'src/utils/rgb-matrix-menu';
 import type {CommonMenusMap, ConnectedDevice} from '../types/types';
 import {getSelectedDefinition} from './definitionsSlice';
 import {
@@ -350,10 +350,13 @@ export const syncCustomMenuValuesFromRequest =
 // COMMON MENU IDENTIFIER RESOLVES INTO ACTUAL MODULE
 type V3Menu = VIAMenu<DisplayLabel>;
 
-const tryResolveCommonMenu = (id: V3Menu | string): V3Menu | V3Menu[] => {
+const tryResolveCommonMenu = (
+  id: V3Menu | string,
+  protocol: number,
+): V3Menu | V3Menu[] => {
   // Only convert to menu object if it is found in common menus, else return
   if (typeof id === 'string') {
-    return commonMenus[id as keyof typeof commonMenus];
+    return getCommonMenu(id, protocol);
   }
   return id;
 };
@@ -461,16 +464,20 @@ export const getSelectedCustomMenuData = createSelector(
   (map, path) => path && map[path],
 );
 
+const getSelectedProtocol = (state: RootState) =>
+  getSelectedConnectedDevice(state)?.protocol ?? -1;
+
 export const getV3Menus = createSelector(
   getSelectedDefinition,
-  (definition) => {
+  getSelectedProtocol,
+  (definition, protocol) => {
     if (!definition || !isVIADefinitionV3(definition)) {
       return [];
     }
 
     // TODO: handle Common menus (built ins in here too?)
     return (definition.menus || [])
-      .flatMap(tryResolveCommonMenu)
+      .flatMap((menu) => tryResolveCommonMenu(menu, protocol))
       .map((menu, idx) =>
         isVIAMenu(menu) ? compileMenu('custom_menu', 3, menu, idx) : menu,
       );
@@ -496,14 +503,15 @@ export const getSelectedFlashModeCommand = createSelector(
 
 export const getV3MenuComponents = createSelector(
   getSelectedDefinition,
-  (definition) => {
+  getSelectedProtocol,
+  (definition, protocol) => {
     if (!definition || !isVIADefinitionV3(definition)) {
       return [];
     }
 
     // TODO: handle Common menus (built ins in here too?)
     return (definition.menus || [])
-      .flatMap(tryResolveCommonMenu)
+      .flatMap((menu) => tryResolveCommonMenu(menu, protocol))
       .map((menu: any, idx) =>
         isVIAMenu(menu)
           ? makeCustomMenu(compileMenu('custom_menu', 3, menu, idx), idx)
