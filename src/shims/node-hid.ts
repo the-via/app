@@ -209,9 +209,34 @@ const ExtendedHID = {
       if (this._hidDevice && !this._hidDevice._device.opened) {
         await this.open();
       }
-      const data = new Uint8Array(arr.slice(1));
+      // Pad to the output report size declared by the device (e.g. 64 bytes
+      // on OpenRGB firmwares). Windows pads short writes automatically,
+      // Linux/macOS do not, so undersized reports are silently dropped there.
+      const reportSize = this.getOutputReportSize();
+      const data = new Uint8Array(Math.max(reportSize, arr.length - 1));
+      data.set(arr.slice(1));
       lastWriteTimestamp = Date.now();
       await this._hidDevice?._device.sendReport(0, data);
+    }
+
+    getOutputReportSize(): number {
+      const collections = this._hidDevice?._device.collections ?? [];
+      let size = 32; // VIA protocol default
+      for (const collection of collections) {
+        if (collection.usagePage !== 0xff60 || collection.usage !== 0x61) {
+          continue;
+        }
+        for (const report of collection.outputReports ?? []) {
+          for (const item of report.items ?? []) {
+            const bytes =
+              ((item.reportSize ?? 8) * (item.reportCount ?? 0)) / 8;
+            if (bytes > size) {
+              size = bytes;
+            }
+          }
+        }
+      }
+      return size;
     }
   },
 };
